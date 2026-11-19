@@ -109,10 +109,12 @@ def test_exported_files_carry_the_rule_text_without_symbols() -> None:
 
 def test_workload_indicator_chart_reads_the_calculated_table_in_reading_order() -> None:
     result = calculated(AnalysisKind.WORKLOAD)
-    spec = next(chart for chart in result.charts if chart.table == "indicators")
+    spec = next(chart for chart in result.charts if chart.table == "indicators_by_cadre")
     rows = table(result, "indicators").rows
     assert sum(count for _, count in rows) == len(table(result, "workload").rows)
     assert [name for name, _ in rows] == sorted((name for name, _ in rows), key=indicator_rank)
+    by_cadre = table(result, "indicators_by_cadre").rows
+    assert [(row[0], sum(row[1:])) for row in by_cadre] == list(rows)
     serialized = interactive_chart(result, spec, load_branding()).to_dict()
     expression = serialized["layer"][0]["encoding"]["y"]["axis"]["labelExpr"]
     assert "▼ Abaixo do necessário" in expression and "datum.label" in expression

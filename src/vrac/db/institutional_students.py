@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from vrac.analyses.academic import (
+    ENROLLED_BY_COURSE_NOTE,
+    ENROLLED_BY_COURSE_TITLE,
     STUDENT_CHART_TITLE,
     STUDENT_SERIES,
     AnalysisFilters,
@@ -56,6 +58,16 @@ SERIES = dict(
         strict=True,
     )
 )
+
+
+# Uma curva por curso: acima deste limite o gráfico fica ilegível e não é montado.
+MAX_COURSE_SERIES = 8
+
+
+def course_label(value: str | None) -> str:
+    if value is None:
+        return "Não informado (nulo)"
+    return value.strip() or "Em branco (texto vazio)"
 
 
 def period_label(value: int) -> str:
@@ -149,25 +161,8 @@ def load_filters(options: StudentOptions, departments: tuple[str, ...]) -> dict[
         raise DemoDataError("Filtros de alunos indisponíveis ou incompatíveis.") from None
 
 
-def calculate(
-    options: StudentOptions,
-    departments: tuple[str, ...],
-    start: int,
-    end: int,
-    filters: dict[str, list[str | None]],
-) -> CalculatedAnalysis:
-    axis = periods(start, end)
-    if not options.start <= start <= end <= options.end or not set(filters) <= set(FILTERS):
-        raise DemoDataError("Recorte de alunos inválido.")
-    if any(
-        not isinstance(v, list)
-        or not v
-        or len(v) > 1000
-        or any(x is not None and not isinstance(x, str) for x in v)
-        for v in filters.values()
-    ):
-        raise DemoDataError("Filtros de alunos inválidos.")
-    params = _scope(options, departments) | {"p_inicio": start, "p_fim": end, "p_filtros": filters}
+def _counts(options: StudentOptions, params: dict, axis: tuple[int, ...]) -> dict:
+    """(semestre, indicador) -> matrículas distintas, conferindo a resposta inteira."""
     data = _rpc("vrac_alunos_geral", params)
     try:
         if data["batch"] != options.batch or data["unit"] != "matriculas_distintas":
@@ -186,6 +181,79 @@ def calculate(
             lookup[key] = row["quantidade"]
     except Exception:
         raise DemoDataError("Resultados de alunos incompatíveis; cálculo descartado.") from None
+    return lookup
+
+
+def _by_course(
+    options: StudentOptions,
+    params: dict,
+    axis: tuple[int, ...],
+    courses: tuple[str | None, ...],
+) -> tuple[ResultTable | None, str | None]:
+    """Matriculados (MT e MC) por curso: a mesma consulta, um curso de cada vez.
+
+    Mesmos eventos e filtros do recorte; só separa a série de matriculados por
+    Curso/Programa, sem unir cursos pelo nome. Falha aqui não derruba a análise.
+    """
+    labels = tuple(course_label(course) for course in courses)
+    if not courses or len(set(labels)) != len(labels):
+        return None, None
+    if len(courses) > MAX_COURSE_SERIES:
+        return None, (
+            f"Gráfico de matriculados por curso não montado: {len(courses)} cursos no recorte. "
+            f"Selecione até {MAX_COURSE_SERIES} em Curso/Programa para ver uma curva por curso."
+        )
+    try:
+        series = [
+            _counts(options, params | {"p_filtros": params["p_filtros"] | {"curso": [c]}}, axis)
+            for c in courses
+        ]
+    except DemoDataError:
+        return None, "Matriculados por curso indisponíveis nesta consulta; demais séries mantidas."
+    table = ResultTable(
+        "enrolled_by_course",
+        ENROLLED_BY_COURSE_TITLE,
+        ("Semestre", *labels),
+        tuple(
+            (period_label(p), *(lookup.get((p, "MATRICULADOS")) for lookup in series)) for p in axis
+        ),
+        "matrículas acadêmicas distintas",
+        ENROLLED_BY_COURSE_NOTE,
+    )
+    return table, None
+
+
+def calculate(
+    options: StudentOptions,
+    departments: tuple[str, ...],
+    start: int,
+    end: int,
+    filters: dict[str, list[str | None]],
+    courses: tuple[str | None, ...] = (),
+) -> CalculatedAnalysis:
+    """Quatro séries da Análise Geral e, com `courses`, os matriculados por curso.
+
+    `courses` são os valores de Curso/Programa disponíveis no recorte; quando o filtro de
+    curso está preenchido, valem os cursos selecionados.
+    """
+    axis = periods(start, end)
+    if not options.start <= start <= end <= options.end or not set(filters) <= set(FILTERS):
+        raise DemoDataError("Recorte de alunos inválido.")
+    if any(
+        not isinstance(v, list)
+        or not v
+        or len(v) > 1000
+        or any(x is not None and not isinstance(x, str) for x in v)
+        for v in filters.values()
+    ):
+        raise DemoDataError("Filtros de alunos inválidos.")
+    params = _scope(options, departments) | {"p_inicio": start, "p_fim": end, "p_filtros": filters}
+    lookup = _counts(options, params, axis)
+    by_course, course_note = (
+        _by_course(options, params, axis, tuple(filters.get("curso", courses)))
+        if lookup
+        else (None, None)
+    )
     columns = ("Semestre", *SERIES.values())
     table = ResultTable(
         "student_general",
@@ -203,6 +271,7 @@ def calculate(
         "Situação atual é cadastral. Ajustes individuais e conciliação com o painel "
         "permanecem pendentes.",
         "Ausências preservadas; sem interpolação, equivalência de cursos ou soma de subtotais.",
+        *((course_note,) if course_note else ()),
     )
     return CalculatedAnalysis(
         AnalysisKind.STUDENTS,
@@ -236,8 +305,15 @@ def calculate(
         options.batch,
         hashlib.sha256(json.dumps(params, sort_keys=True, ensure_ascii=False).encode()).hexdigest(),
         (),
-        (table,),
-        (ChartSpec(table.key, STUDENT_CHART_TITLE, "Semestre", tuple(SERIES.values())),),
+        (table, *((by_course,) if by_course else ())),
+        (
+            ChartSpec(table.key, STUDENT_CHART_TITLE, "Semestre", tuple(SERIES.values())),
+            *(
+                (ChartSpec(by_course.key, by_course.title, "Semestre", by_course.columns[1:]),)
+                if by_course
+                else ()
+            ),
+        ),
         notes,
         "Contagem de matrículas distintas por série e semestre, após os filtros selecionados.",
         "alunos-pbip-eventos-v1",

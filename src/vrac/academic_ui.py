@@ -25,6 +25,7 @@ from vrac.analyses.academic import (
     calculate,
     chart_unit,
     export_folder,
+    function_periods,
 )
 from vrac.analyses.academic_data import AcademicSource
 from vrac.analyses.academic_export import report_zip, result_context, summary_table, table_csv
@@ -98,13 +99,13 @@ ANALYSIS_GUIDE = {
     ),
     "R04": (
         "Qual a carga horária de cada professor no semestre?",
-        "Horas Reais (Semestre Atual), CH Contratada e Indicador de CH, em ordem decrescente "
-        "de Horas Reais, com o detalhamento das turmas oferecidas.",
+        "Horas Reais (Semestre Atual), CH Contratada e Indicador de CH por quadro, em ordem "
+        "decrescente de Horas Reais, com o detalhamento das turmas oferecidas.",
     ),
     "R05": (
         "Quais professores recebem gratificação por função?",
-        "Gratificações por função, departamento e mês no intervalo, com a dupla função do "
-        "cadastro. Gratificação não comprova contratação.",
+        "Gratificações por função, departamento e mês, com uma série por quadro e a dupla "
+        "função do cadastro. Gratificação não comprova contratação.",
     ),
     "R06": (
         "Como evoluíram os alunos matriculados, bolsistas, formados e ingressantes?",
@@ -144,6 +145,8 @@ FILTER_WIDGET_KEYS = (
     "entries",
 )
 
+# Pilhas em que uma pessoa pode constar em mais de uma série (histórico por quadro).
+OVERLAPPING_STACKS = {"history", "monthly_history"}
 # Códigos e datas são inteiros na tabela, mas não são quantidades.
 NOT_QUANTITIES = {"Vínculo pseudonimizado", "Matrícula fictícia", "Ano", "Mês"}
 CHANGE_COLUMN = "Variação %"
@@ -238,13 +241,20 @@ def _filters(source: AcademicSource, kinds: frozenset[str], prefix: str) -> Anal
     single = len(kinds) == 1
     show_interval = bool(kinds & INTERVAL_ANALYSES)
     show_workload = bool(kinds & WORKLOAD_ANALYSES)
+    # Gratificações alcançam todas as competências da fonte, como a página do painel sem
+    # ano selecionado; as demais análises seguem nos semestres de Horas Reais e histórico.
+    wide = function_periods(source) if "R05" in kinds else periods
+    interval = wide if kinds & INTERVAL_ANALYSES == {"R05"} else periods
     if show_interval or show_workload:
         fields = iter(st.columns(3 if show_interval and show_workload else 2))
     if show_interval:
+        for name in ("first", "last"):  # seleção de outra lista de semestres não vale aqui
+            if st.session_state.get(f"{prefix}_{name}", interval[0]) not in interval:
+                st.session_state.pop(f"{prefix}_{name}")
         with next(fields):
             first_period = st.selectbox(
                 "Semestre inicial",
-                periods,
+                interval,
                 key=f"{prefix}_first",
                 persist_state="page",
                 help="Início do intervalo usado no histórico docente, funções e matrículas.",
@@ -252,12 +262,19 @@ def _filters(source: AcademicSource, kinds: frozenset[str], prefix: str) -> Anal
         with next(fields):
             last_period = st.selectbox(
                 "Semestre final",
-                periods,
-                index=len(periods) - 1,
+                interval,
+                index=len(interval) - 1,
                 key=f"{prefix}_last",
                 persist_state="page",
                 help="Fim do intervalo, incluindo o semestre selecionado.",
             )
+    functions_first = ""
+    if interval is periods and wide[0] != periods[0] and first_period == periods[0]:
+        functions_first = wide[0]
+        st.caption(
+            f"Gratificações: com o intervalo a partir de {periods[0]}, entram também as "
+            f"competências anteriores da fonte, desde {wide[0]}, como no painel."
+        )
     if show_workload:
         with next(fields):
             workload_period = st.selectbox(
@@ -357,6 +374,7 @@ def _filters(source: AcademicSource, kinds: frozenset[str], prefix: str) -> Anal
         levels=levels,
         entry_kinds=entries,
         statuses=statuses,
+        functions_first_period=functions_first,
         **groups,
     )
 
@@ -420,6 +438,11 @@ def filter_descriptions(
         "Referência inicial": filters.first_period,
         "Referência final": filters.last_period,
         "Semestre da carga": filters.workload_period,
+        **(
+            {"Gratificações desde": filters.functions_first_period}
+            if filters.functions_first_period
+            else {}
+        ),
         "Situação": ", ".join(filters.statuses) or "Todas",
         "Quadro": ", ".join(filters.cadres) or "Todos",
         "Categoria Funcional": ", ".join(filters.categories) or "Todas",
@@ -448,12 +471,14 @@ def default_filters(source: AcademicSource) -> AnalysisFilters:
     periods = source.periods
     cadres = {r.cadre for r in source.faculty.register if r.cadre}
     statuses = {r.status for r in source.faculty.register if r.status}
+    wide = function_periods(source)
     return AnalysisFilters(
         periods[0],
         periods[-1],
         periods[-1],
         group_a_cadres=(QP_CADRE,) if QP_CADRE in cadres else (),
         statuses=(DEFAULT_STATUS,) if DEFAULT_STATUS in statuses else (),
+        functions_first_period=wide[0] if wide[0] != periods[0] else "",
     )
 
 
@@ -511,6 +536,13 @@ def _visible_charts(result: CalculatedAnalysis) -> list[tuple[int, ChartSpec]]:
     return visible
 
 
+def _full_width(result: CalculatedAnalysis, specification: ChartSpec) -> bool:
+    if specification.table == "monthly_history":
+        return True
+    table = next(t for t in result.tables if t.key == specification.table)
+    return specification.kind == "line" and len(specification.series) > 1 and len(table.rows) > 12
+
+
 def _chart_card(
     result: CalculatedAnalysis,
     specification: ChartSpec,
@@ -538,6 +570,13 @@ def _chart_card(
                         "As barras empilham presenças por quadro, com possível sobreposição.",
                         "A altura da pilha não é o total de pessoas distintas; consulte o "
                         "gráfico do total e a tabela da mesma competência ou semestre.",
+                    )
+                    if specification.table in OVERLAPPING_STACKS
+                    else (
+                        "Cada professor entra em um único quadro; a barra inteira é o total "
+                        "de professores da categoria.",
+                        "Um professor com mais de uma função aparece em cada uma delas; as "
+                        "barras não devem ser somadas.",
                     ),
                     key=f"{prefix}-{result.kind}-{index}",
                     title="Como ler este gráfico",
@@ -597,9 +636,10 @@ def _render_result(
                     )
     images = {}
     visible = _visible_charts(result)
-    # Séries mensais precisam da largura toda; as demais ficam duas por linha.
-    wide = [item for item in visible if item[1].table == "monthly_history"]
-    narrow = [item for item in visible if item[1].table != "monthly_history"]
+    # Séries mensais e curvas com várias séries precisam da largura toda; as demais
+    # ficam duas por linha.
+    wide = [item for item in visible if _full_width(result, item[1])]
+    narrow = [item for item in visible if item not in wide]
     charted: set[str] = set()
 
     def card(index: int, specification: ChartSpec) -> None:
@@ -842,7 +882,9 @@ def _institutional_students(
             indexes = students.default_selection(field, facets[field])
             if indexes is not None:
                 selected[field] = [facets[field][index] for index in indexes]
-        return students.calculate(options, departments, options.start, options.end, selected)
+        return students.calculate(
+            options, departments, options.start, options.end, selected, facets["curso"]
+        )
     except DemoDataError as error:
         return blocked(AnalysisKind.STUDENTS, source, filters, str(error))
 

@@ -134,7 +134,7 @@ def test_long_category_names_become_horizontal_bars():
         ("Gratificação", "Professores"),
         [(n, 5 - i) for i, n in enumerate(names)],
     )
-    spec = next(s for s in functions.charts if s.table == "by_function")
+    spec = ChartSpec("by_function", "Por função", "Gratificação", ("Professores",), "bar")
     figure = academic_chart(functions, spec, BRANDING)
     try:
         axis = figure.axes[0]
@@ -143,6 +143,57 @@ def test_long_category_names_become_horizontal_bars():
         assert len({round(b.get_height(), 3) for b in bars}) == 1
         assert sorted(round(b.get_width()) for b in bars) == [1, 2, 3, 4, 5]
         assert all(t.get_rotation() == 0 for t in axis.get_yticklabels())
+    finally:
+        plt.close(figure)
+
+
+def test_functions_by_cadre_stack_sideways_with_segment_values_and_totals():
+    functions = _results()[AnalysisKind.FUNCTIONS]
+    names = [f"COORDENADOR DE PROGRAMA NÚMERO {i} DE PÓS-GRADUAÇÃO" for i in range(3)]
+    functions = _swap(
+        functions,
+        "by_function_by_cadre",
+        ("Gratificação", *CADRES),
+        [(names[0], 12, 30), (names[1], 0, 9), (names[2], 4, 0)],
+    )
+    spec = ChartSpec(
+        "by_function_by_cadre", "Por função e quadro", "Gratificação", CADRES, "stacked_bar"
+    )
+    figure = academic_chart(functions, spec, BRANDING)
+    try:
+        axis = figure.axes[0]
+        # Um segmento por quadro e função, deitado; zero não ganha rótulo.
+        assert len({round(b.get_height(), 3) for b in axis.patches}) == 1
+        assert sorted(round(b.get_width()) for b in axis.patches) == [0, 0, 4, 9, 12, 30]
+        texts = _texts(figure)
+        assert {"12", "30", "42", "9", "4"} <= set(texts) and "0" not in texts
+        assert [t.get_text() for t in axis.get_legend().get_texts()] == list(CADRES)
+        assert all(
+            name.split()[0] in " ".join(t.get_text() for t in axis.get_yticklabels())
+            for name in names
+        )
+    finally:
+        plt.close(figure)
+
+
+def test_lines_with_several_series_label_every_point_in_the_series_colour():
+    workload = _results()[AnalysisKind.WORKLOAD]
+    workload = _swap(
+        workload,
+        "real_hours_by_cadre",
+        ("Horas Reais", *CADRES),
+        [("0", 3, 11), ("4", 7, 0), ("8", 5, 13), ("ausente", 1, 2)],
+    )
+    spec = ChartSpec("real_hours_by_cadre", "CH Real por quadro", "Horas Reais", CADRES)
+    figure = academic_chart(workload, spec, BRANDING)
+    try:
+        axis = figure.axes[0]
+        # Todos os pontos das duas curvas têm o próprio valor, inclusive o zero observado.
+        assert sorted(_texts(figure)) == sorted(["3", "7", "5", "1", "11", "0", "13", "2"])
+        colours = {line.get_label(): line.get_color() for line in axis.lines}
+        by_text = {t.get_text(): t.get_color() for t in axis.texts}
+        assert by_text["7"] == colours[CADRES[0]] and by_text["13"] == colours[CADRES[1]]
+        assert colours[CADRES[0]] != colours[CADRES[1]]
     finally:
         plt.close(figure)
 

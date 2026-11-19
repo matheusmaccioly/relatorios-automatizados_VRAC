@@ -87,8 +87,11 @@ NUMERICS = frozenset(
         "tempo_casa_anos creditos horas_distancia horas_extensao"
     ).split()
 )
-# Histórico e gratificações cobrem a janela do painel Histórico do Departamento.
+# O histórico cobre a janela do painel Histórico do Departamento. As gratificações
+# aceitam competências anteriores: a página Análise de Gratificações do painel não tem
+# ano selecionado e conta todas as competências da fonte.
 FIRST_YEAR, LAST_YEAR = 2022, 2026
+FUNCTIONS_FIRST_YEAR = 1900
 # Histórico segue o departamento da folha: inclui desligados e quem mudou de unidade,
 # por isso não exige o vínculo no cadastro atual do mesmo departamento.
 HISTORY_TABLES = frozenset({"historico_mensal", "historico_cargos"})
@@ -190,8 +193,12 @@ def read_bundle(directory: Path, *, encoding: str, null_token: str) -> dict[str,
                 not in keys
             ):
                 raise ImportErrorSafe(f"{table}: vínculo sem cadastro no mesmo departamento.")
-            if table in {"historico_mensal", "eventos_funcoes"} and not (
-                FIRST_YEAR <= row[columns.index("ano")] <= LAST_YEAR
+            first_year = {
+                "historico_mensal": FIRST_YEAR,
+                "eventos_funcoes": FUNCTIONS_FIRST_YEAR,
+            }.get(table)
+            if first_year is not None and not (
+                first_year <= row[columns.index("ano")] <= LAST_YEAR
             ):
                 raise ImportErrorSafe(f"{table}: ano fora do recorte.")
     history_keys = {

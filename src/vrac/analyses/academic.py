@@ -72,6 +72,11 @@ STUDENT_SERIES = (
     "Quantidade Ingressantes no(s) Curso(s)",
 )
 STUDENT_CHART_TITLE = "Alunos e Bolsistas Matriculados, Formados e Ingressantes por Ano e Semestre"
+ENROLLED_BY_COURSE_TITLE = "Alunos Matriculados (MT e MC) por Curso e por Ano e Semestre"
+ENROLLED_BY_COURSE_NOTE = (
+    "Uma coluna por curso do recorte. Ausência de evento não equivale a zero. A soma dos "
+    "cursos pode superar o total de matriculados, que conta cada matrícula uma vez."
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,6 +100,10 @@ class AnalysisFilters:
     group_b_categories: tuple[str, ...] = ()
     group_b_name: str = DEFAULT_GROUP_B
     statuses: tuple[str, ...] = ()
+    # Gratificações: início próprio quando a fonte tem competências anteriores ao primeiro
+    # semestre das demais análises (a página do painel não tem ano selecionado). Vazio =
+    # mesmo início do intervalo.
+    functions_first_period: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -176,8 +185,48 @@ def _periods(source: AcademicSource, filters: AnalysisFilters) -> tuple[int, ...
     return tuple(sorted(p for p in available if first <= p <= last))
 
 
+def function_periods(source: AcademicSource) -> tuple[str, ...]:
+    """Semestres das análises mais os das competências de gratificação da fonte."""
+    codes = {period_code(p) for p in source.periods} | {
+        faculty_period(date(r.year, r.month, 1))
+        for r in source.functions
+        if 1 <= r.month <= 12 and 1900 <= r.year <= 9999
+    }
+    return tuple(period_label(code) for code in sorted(codes))
+
+
 def _label(value: str | None) -> str:
     return value if value else NOT_INFORMED
+
+
+def _cadre_pivot(
+    key: str, title: str, x: str, triples, order, unit: str, kind: str
+) -> tuple[ResultTable, ChartSpec]:
+    """(categoria, quadro, matrícula) -> tabela categoria × quadro e o gráfico por quadro.
+
+    Só reagrupa linhas que a análise já calculou: matrículas distintas por quadro. Quadro
+    sem professor em uma categoria é zero de fato, pois a população do recorte é conhecida.
+    """
+    seen: dict[tuple[str, str], set] = defaultdict(set)
+    for category, cadre, registration in triples:
+        seen[(category, _label(cadre))].add(registration)
+    cadres = tuple(sorted({cadre for _, cadre in seen}))
+    table = ResultTable(
+        key,
+        title,
+        (x, *cadres),
+        tuple(
+            (category, *(len(seen.get((category, cadre), ())) for cadre in cadres))
+            for category in sorted({category for category, _ in seen}, key=order)
+        ),
+        unit,
+        "Uma coluna por quadro; cada professor entra no quadro em que está registrado.",
+    )
+    return table, ChartSpec(key, title, x, cadres, kind)
+
+
+def _hours_label(value: float | None) -> str:
+    return "ausente" if value is None else _format_number(value)
 
 
 def _sum(values: list[float | None]) -> float | None:
@@ -712,8 +761,8 @@ def calculate_workload(source: AcademicSource, filters: AnalysisFilters) -> Calc
             notes.append("Há professor com CH Contratada conflitante; o valor fica ausente.")
     # Slide 8 do roteiro: ordem decrescente de Horas Reais; ausentes ao final.
     detail.sort(key=lambda r: (r[6] is None, -(r[6] or 0), (r[1] or "").casefold(), r[0]))
-    real_dist = Counter("ausente" if r[6] is None else _format_number(r[6]) for r in detail)
-    contract_dist = Counter("ausente" if r[7] is None else _format_number(r[7]) for r in detail)
+    real_dist = Counter(_hours_label(r[6]) for r in detail)
+    contract_dist = Counter(_hours_label(r[7]) for r in detail)
     allocations = [
         r for r in source.allocations if r.semester == selected and r.registration in grouped
     ]
@@ -792,6 +841,67 @@ def calculate_workload(source: AcademicSource, filters: AnalysisFilters) -> Calc
     ]
     if "allocations" not in source.available:
         notes.append("Detalhamento das turmas indisponível; Horas Reais permanecem disponíveis.")
+    charts = [
+        ChartSpec(
+            "indicators",
+            "Quantidade de professores por Indicador de CH",
+            "Indicador de CH",
+            ("Professores",),
+            "bar",
+        ),
+        ChartSpec(
+            "real_distribution",
+            "Quantidade de professores por CH Real em Disciplinas",
+            "Horas Reais",
+            ("Professores",),
+            "bar",
+        ),
+        ChartSpec(
+            "contract_distribution",
+            "Quantidade de professores distintos por CH Contratada",
+            "CH Contratada",
+            ("Professores",),
+            "bar",
+        ),
+    ]
+    if detail:
+        # Mesmas distribuições, com uma série por quadro (o da fonte de Horas Reais).
+        by_cadre = [
+            _cadre_pivot(
+                "indicators_by_cadre",
+                "Quantidade de professores por Indicador de CH e quadro",
+                "Indicador de CH",
+                [(r[5], r[3], r[0]) for r in detail],
+                indicator_rank,
+                "professores",
+                "grouped_bar",
+            ),
+            _cadre_pivot(
+                "real_hours_by_cadre",
+                "Quantidade de professores por CH Real em Disciplinas e quadro",
+                "Horas Reais",
+                [(_hours_label(r[6]), r[3], r[0]) for r in detail],
+                lambda label: _number_order((label, 0)),
+                "professores",
+                "line",
+            ),
+            _cadre_pivot(
+                "contract_hours_by_cadre",
+                "Quantidade de professores distintos por CH Contratada e quadro",
+                "CH Contratada",
+                [(_hours_label(r[7]), r[3], r[0]) for r in detail],
+                lambda label: _number_order((label, 0)),
+                "professores",
+                "line",
+            ),
+        ]
+        tables += [table for table, _ in by_cadre]
+        if len(by_cadre[0][1].series) > 1:
+            charts = [chart for _, chart in by_cadre]
+            notes.append(
+                "Gráficos com uma série por quadro: o quadro da fonte de Horas Reais, o "
+                "mesmo que define o Indicador de CH. A soma dos quadros é o total do recorte."
+            )
     return _result(
         AnalysisKind.WORKLOAD,
         source,
@@ -816,29 +926,7 @@ def calculate_workload(source: AcademicSource, filters: AnalysisFilters) -> Calc
         ],
         tables,
         notes,
-        [
-            ChartSpec(
-                "indicators",
-                "Quantidade de professores por Indicador de CH",
-                "Indicador de CH",
-                ("Professores",),
-                "bar",
-            ),
-            ChartSpec(
-                "real_distribution",
-                "Quantidade de professores por CH Real em Disciplinas",
-                "Horas Reais",
-                ("Professores",),
-                "bar",
-            ),
-            ChartSpec(
-                "contract_distribution",
-                "Quantidade de professores distintos por CH Contratada",
-                "CH Contratada",
-                ("Professores",),
-                "bar",
-            ),
-        ],
+        charts,
         status="Sem dados" if not grouped else "Parcial" if partial_hours else "Calculado",
         narrative=(
             f"Semestre {filters.workload_period}: professores em ordem decrescente de Horas "
@@ -865,7 +953,15 @@ def _as_date(value: date) -> date:
 def calculate_functions(source: AcademicSource, filters: AnalysisFilters) -> CalculatedAnalysis:
     """Página Análise de Gratificações, com dupla função do cadastro em coluna própria."""
     kind = AnalysisKind.FUNCTIONS
-    periods = _periods(source, filters)
+    # A página do painel não tem ano selecionado: o intervalo pode começar antes do
+    # primeiro semestre das demais análises, até a primeira competência da fonte.
+    available = tuple(period_code(p) for p in function_periods(source))
+    start = period_code(filters.functions_first_period or filters.first_period)
+    end = period_code(filters.last_period)
+    if start > end or not {start, end} <= set(available):
+        raise ValueError("Selecione um intervalo disponível para as gratificações.")
+    periods = tuple(p for p in available if start <= p <= end)
+    filters = replace(filters, first_period=period_label(start), functions_first_period="")
     first = date(periods[0] // 10, 1 if periods[0] % 10 == 1 else 8, 1)
     last = date(periods[-1] // 10 + (periods[-1] % 10 == 2), 8 if periods[-1] % 10 == 1 else 1, 1)
     register = [
@@ -917,6 +1013,12 @@ def calculate_functions(source: AcademicSource, filters: AnalysisFilters) -> Cal
         "Não são exibidos valores financeiros.",
         "Dupla Função vem do cadastro atual; gratificações usam o intervalo selecionado.",
     ]
+    if source.periods and start < period_code(source.periods[0]):
+        notes.append(
+            f"Gratificações desde {period_label(start)}, antes do primeiro semestre das demais "
+            f"análises ({source.periods[0]}): a página do painel não tem ano selecionado e "
+            "conta todas as competências da fonte."
+        )
     if not register_available:
         notes.append("Cadastro docente indisponível; dupla função não pode ser apurada.")
     if not have_events:
@@ -1027,6 +1129,64 @@ def calculate_functions(source: AcademicSource, filters: AnalysisFilters) -> Cal
             "por professor",
         ),
     ]
+    charts = [
+        ChartSpec(
+            "by_function",
+            "Quantidade de professores com gratificação por função",
+            "Gratificação",
+            ("Professores",),
+            "bar",
+        ),
+        ChartSpec(
+            "by_department",
+            "Quantidade de professores distintos com gratificação por departamento",
+            "Departamento",
+            ("Professores",),
+            "bar",
+        ),
+        ChartSpec(
+            "by_month",
+            "Quantidade de professores que receberam gratificações no período",
+            "Competência",
+            ("Professores",),
+        ),
+    ]
+    if events:
+        # Mesmas contagens, com uma série por quadro do cadastro atual do professor.
+        totals = dict(by_function)
+        monthly_cadre, function_cadre = (
+            _cadre_pivot(
+                "by_month_by_cadre",
+                "Quantidade de professores que receberam gratificações no período, por quadro",
+                "Competência",
+                [
+                    (f"{e.year}-{e.month:02}", cadre_of.get(e.registration), e.registration)
+                    for e in events
+                ],
+                str,
+                f"{FACULTY_UNIT} no mês; meses não são somados",
+                "line",
+            ),
+            _cadre_pivot(
+                "by_function_by_cadre",
+                "Quantidade de professores com gratificação por função e quadro",
+                "Gratificação",
+                [
+                    (_label(e.description), cadre_of.get(e.registration), e.registration)
+                    for e in events
+                ],
+                lambda name: (-totals[name], name),
+                FACULTY_UNIT,
+                "stacked_bar",
+            ),
+        )
+        tables += [monthly_cadre[0], function_cadre[0]]
+        if len(monthly_cadre[1].series) > 1:
+            charts = [function_cadre[1], charts[1], monthly_cadre[1]]
+            notes.append(
+                "Gráficos com uma série por quadro: o quadro do cadastro atual do professor. "
+                "Em cada função e em cada mês, a soma dos quadros é o total do recorte."
+            )
     status = "Calculado" if have_events and register_available else "Parcial"
     if have_appointments:
         # Somente a demonstração sintética traz atos e vigências; a fonte institucional não.
@@ -1108,28 +1268,7 @@ def calculate_functions(source: AcademicSource, filters: AnalysisFilters) -> Cal
         metrics,
         tables,
         notes,
-        charts=[
-            ChartSpec(
-                "by_function",
-                "Quantidade de professores com gratificação por função",
-                "Gratificação",
-                ("Professores",),
-                "bar",
-            ),
-            ChartSpec(
-                "by_department",
-                "Quantidade de professores distintos com gratificação por departamento",
-                "Departamento",
-                ("Professores",),
-                "bar",
-            ),
-            ChartSpec(
-                "by_month",
-                "Quantidade de professores que receberam gratificações no período",
-                "Competência",
-                ("Professores",),
-            ),
-        ],
+        charts=charts,
         status=status,
         narrative=(
             "Professores com gratificação no intervalo, por função, departamento e mês, "
@@ -1340,6 +1479,26 @@ def calculate_students(source: AcademicSource, filters: AnalysisFilters) -> Calc
             "Cada curso é contado separadamente; as barras não devem ser somadas.",
         )
     )
+    if courses:
+        tables.append(
+            ResultTable(
+                "enrolled_by_course",
+                ENROLLED_BY_COURSE_TITLE,
+                ("Período", *courses),
+                tuple(
+                    (
+                        row[0],
+                        *(
+                            next(c[2] for c in course_rows if c[0] == course and c[1] == row[0])
+                            for course in courses
+                        ),
+                    )
+                    for row in rows
+                ),
+                "matrículas acadêmicas distintas",
+                ENROLLED_BY_COURSE_NOTE,
+            )
+        )
     return _result(
         AnalysisKind.STUDENTS,
         source,
@@ -1357,6 +1516,11 @@ def calculate_students(source: AcademicSource, filters: AnalysisFilters) -> Calc
         notes,
         [
             ChartSpec("students", STUDENT_CHART_TITLE, "Período", headers[1:]),
+            *(
+                [ChartSpec("enrolled_by_course", ENROLLED_BY_COURSE_TITLE, "Período", courses)]
+                if courses
+                else []
+            ),
             *(
                 [
                     ChartSpec(
@@ -1387,7 +1551,8 @@ def calculate(
 ) -> CalculatedAnalysis:
     if not isinstance(kind, AnalysisKind):
         raise ValueError("Análise fora da lista disponível.")
-    _periods(source, filters)
+    if kind != AnalysisKind.FUNCTIONS:  # gratificações validam o próprio intervalo
+        _periods(source, filters)
     calculators = {
         AnalysisKind.COMPARISON: calculate_comparison,
         AnalysisKind.HISTORY: calculate_history,

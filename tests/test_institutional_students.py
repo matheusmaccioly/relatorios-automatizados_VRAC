@@ -7,7 +7,13 @@ from types import SimpleNamespace
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from vrac.db.institutional_students import FILTERS, calculate, load_filters, load_options
+from vrac.db.institutional_students import (
+    FILTERS,
+    MAX_COURSE_SERIES,
+    calculate,
+    load_filters,
+    load_options,
+)
 from vrac.demo_data import DemoDataError, DemoOptions
 from vrac.provenance import INSTITUTIONAL_SOURCE
 from vrac.settings import DataMode
@@ -69,7 +75,26 @@ def test_reader_preserves_missing_and_bound_multiselect(session):
             ("2026.1", 2, 1, None, None),
             ("2026.2", None, None, None, 1),
         )
-        assert session.client.calls[-1][1]["p_filtros"] == {"curso": [None, "Valor fictício  "]}
+        general = [c for c in session.client.calls if c[0] == "vrac_alunos_geral"]
+        assert general[0][1]["p_filtros"] == {"curso": [None, "Valor fictício  "]}
+        # Matriculados por curso: a mesma consulta, um curso selecionado de cada vez.
+        assert [c[1]["p_filtros"] for c in general[1:]] == [
+            {"curso": [None]},
+            {"curso": ["Valor fictício  "]},
+        ]
+        by_course = result.tables[1]
+        assert by_course.key == "enrolled_by_course"
+        assert by_course.columns == ("Semestre", "Não informado (nulo)", "Valor fictício")
+        assert by_course.rows == (("2026.1", 2, 2), ("2026.2", None, None))
+        assert [c.table for c in result.charts] == ["student_general", "enrolled_by_course"]
+        # Sem filtro de curso, valem os cursos disponíveis no recorte; acima do limite,
+        # o gráfico por curso não é montado e o motivo fica registrado.
+        many = tuple(f"Curso sintético {i}" for i in range(MAX_COURSE_SERIES + 1))
+        limited = calculate(options, ("IND",), 20261, 20262, {}, many)
+        assert [t.key for t in limited.tables] == ["student_general"]
+        assert any("por curso não montado" in note for note in limited.notes)
+        within = calculate(options, ("IND",), 20261, 20262, {}, many[:2])
+        assert within.tables[1].columns == ("Semestre", *many[:2])
         assert result.source == INSTITUTIONAL_SOURCE
         assert any("Direito" in note for note in result.notes)
         with pytest.raises(DemoDataError):
@@ -113,11 +138,14 @@ def test_ui_filters_exports_and_failure_clear_old_results(monkeypatch, session):
     app.button(key="institutional_students_run").click().run()
     assert not app.exception
     assert session.client.calls[-1][1]["p_filtros"]["curso"] == ["Valor fictício  "]
-    assert len(app.get("vega_lite_chart")) == 1
+    # Quatro séries da Análise Geral e matriculados por curso.
+    assert len(app.get("vega_lite_chart")) == 2
     # Mesmo padrão das análises docentes: PNG no cartão, CSV na tabela e ZIP no topo.
     assert {d.key for d in app.get("download_button")} == {
         "institutional_students_R06_png_0",
+        "institutional_students_R06_png_1",
         "institutional_students_R06_student_general_csv",
+        "institutional_students_R06_enrolled_by_course_csv",
         "institutional_students_download_all",
     }
     assert not any("_download_pdf" in d.key for d in app.get("download_button"))
@@ -126,7 +154,8 @@ def test_ui_filters_exports_and_failure_clear_old_results(monkeypatch, session):
     assert not app.exception
     assert not app.get("download_button")
     app.button(key="institutional_students_run").click().run()
-    assert session.client.calls[-1][1]["p_filtros"]["curso"] == ["Valor fictício  ", None]
+    general = [c[1]["p_filtros"]["curso"] for c in session.client.calls[-3:]]
+    assert general == [["Valor fictício  ", None], ["Valor fictício  "], [None]]
     assert any(list(t.value.columns) == ["Filtro", "Valor"] for t in app.table)
     session.client.fail = True
     app.run()

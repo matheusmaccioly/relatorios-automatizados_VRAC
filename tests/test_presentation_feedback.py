@@ -1,6 +1,7 @@
 """Feedback de apresentação: mesma origem, cálculos preservados e saída legível."""
 
 import io
+from dataclasses import replace
 from datetime import UTC, datetime
 
 from pypdf import PdfReader
@@ -41,7 +42,16 @@ def test_funnel_counts_and_pdf_readability():
 
     source = load_presentation()
     filters = AnalysisFilters("2024.1", "2026.2", "2026.1", group_a_cadres=("PROF PRINCIPAL",))
-    result = calculate(AnalysisKind.WORKLOAD, source, filters)
+    # Um só quadro no recorte: distribuições centradas, como no painel. Com vários
+    # quadros, os gráficos passam a ter uma série por quadro.
+    several = calculate(AnalysisKind.WORKLOAD, source, filters)
+    assert [c.table for c in several.charts] == [
+        "indicators_by_cadre",
+        "real_hours_by_cadre",
+        "contract_hours_by_cadre",
+    ]
+    cadre = next(t for t in several.tables if t.key == "workload").rows[0][3]
+    result = calculate(AnalysisKind.WORKLOAD, source, replace(filters, cadres=(cadre,)))
     for spec in result.charts[1:]:
         table = next(t for t in result.tables if t.key == spec.table)
         figure = academic_chart(result, spec, load_branding())

@@ -219,6 +219,20 @@ def test_layout_v2_history_follows_payroll_and_accepts_dashboard_window(tmp_path
         read_bundle(tmp_path, encoding="utf-8-sig", null_token="NULL")
 
 
+def test_gratifications_accept_competences_before_the_history_window(tmp_path):
+    # A página de gratificações do painel não tem ano selecionado: a fonte começa antes
+    # de 2022. O histórico mensal continua restrito à janela do painel.
+    make_bundle(tmp_path)
+    events = tmp_path / LAYOUTS["eventos_funcoes"].filename
+    year = LAYOUTS["eventos_funcoes"].columns.index("ano")
+    _rewrite(events, lambda rows: [[*r[:year], "2016", *r[year + 1 :]] for r in rows])
+    data = read_bundle(tmp_path, encoding="utf-8-sig", null_token="NULL")
+    assert {row[year] for row in data["eventos_funcoes"]} == {2016}
+    _rewrite(events, lambda rows: [[*r[:year], "1899", *r[year + 1 :]] for r in rows])
+    with pytest.raises(ImportErrorSafe, match="eventos_funcoes: ano fora do recorte"):
+        read_bundle(tmp_path, encoding="utf-8-sig", null_token="NULL")
+
+
 def test_layout_v2_columns_keep_people_pseudonymized_and_names_readable():
     assert {"titulacao", "tempo_casa_anos", "vinculo_extraordinario"} <= set(
         LAYOUTS["cadastro"].columns

@@ -207,3 +207,26 @@ def test_comparison_screen_offers_two_groups_with_qp_and_general_by_default():
     app.button(key="suite_run").click().run()
     (result,) = app.session_state["suite_results"]
     assert [m.label for m in result.metrics] == ["QP", "Horistas", "Em ambos os grupos"]
+
+
+def test_initial_filters_start_gratifications_at_the_first_competence_of_the_source():
+    from dataclasses import replace
+
+    from vrac.academic_ui import default_filters, filter_descriptions
+    from vrac.analyses.academic_data import FunctionRow
+    from vrac.analyses.academic_fixture import load_fixture
+    from vrac.department_hierarchy import ALL_CENTERS
+    from vrac.organisation_ui import OrganisationScope
+
+    source = load_fixture("SINT-A")
+    scope = OrganisationScope(ALL_CENTERS, "SINT-A", ("SINT-A",))
+    # Sem competências anteriores, o recorte inicial não muda.
+    plain = default_filters(source)
+    assert plain.functions_first_period == ""
+    assert "Gratificações desde" not in filter_descriptions(scope, source, plain)
+    registration = next(r.registration for r in source.functions if r.registration)
+    early = FunctionRow("SINT-A", None, registration, 2019, 9, "Função antiga sintética", None)
+    wide = default_filters(replace(source, functions=(*source.functions, early)))
+    assert wide.functions_first_period == "2019.2"
+    assert (wide.first_period, wide.last_period) == (plain.first_period, plain.last_period)
+    assert filter_descriptions(scope, source, wide)["Gratificações desde"] == "2019.2"

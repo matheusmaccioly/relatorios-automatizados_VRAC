@@ -165,10 +165,15 @@ def _time_axis(table: "ResultTable", specification: "ChartSpec") -> list[tuple[s
 
 
 def _horizontal(specification: "ChartSpec", labels: Sequence[str], time: object) -> bool:
-    """Uma série com nomes longos ou muitas categorias: barras deitadas, nomes legíveis."""
+    """Nomes longos ou muitas categorias: barras deitadas, nomes legíveis.
+
+    Vale para uma série e para pilhas por categoria (ex.: função × quadro).
+    """
     return (
-        specification.kind == "bar"
-        and len(specification.series) == 1
+        (
+            (specification.kind == "bar" and len(specification.series) == 1)
+            or specification.kind == "stacked_bar"
+        )
         and time is None
         and (len(labels) > 8 or any(len(label) > 14 for label in labels))
     )
@@ -343,19 +348,40 @@ def _panel(
         if time is not None:
             title += f" · {time[rows[0]][0]} a {time[rows[-1]][0]}"
         title += f" (parte {part[0] + 1} de {part[1]})"
+    palette = list(branding.series)
     if horizontal:
         _horizontal_bars(
-            axis, table, specification, rows, labels, largest, colors, family, part, percent
+            axis,
+            table,
+            specification,
+            rows,
+            labels,
+            largest,
+            colors,
+            family,
+            part,
+            percent,
+            palette,
         )
-        _finish(axis, figure, result, title, unit, family, colors, (), horizontal=True)
+        _finish(
+            axis,
+            figure,
+            result,
+            title,
+            unit,
+            family,
+            colors,
+            series if stacked else (),
+            horizontal=True,
+        )
         return figure
 
-    palette = list(branding.series)
     markers = ("o", "s", "^", "D", "v")
     bottom = [0.0] * count
     group_width = min(0.8, 0.28 * len(series)) if grouped else (0.7 if time else 0.5)
     total_bars = count * (len(series) if grouped else 1)
-    label_bars = total_bars <= 24
+    # Barras lado a lado por quadro (5 indicadores x 5 quadros) também levam o valor.
+    label_bars = total_bars <= (48 if grouped else 24)
     # Largura de cada posição em pontos, para decidir quais rótulos cabem.
     slot = 10.4 * 72 / max(count, 1)
     size = 10 if count <= 24 else 9 if count <= 36 else 8
@@ -383,7 +409,7 @@ def _panel(
                     bars,
                     labels=["" if v != v else _number(v, percent) for v in values],
                     padding=3,
-                    fontsize=10,
+                    fontsize=10 if total_bars <= 24 else 9,
                     family=family,
                     color=colors["black"],
                 )
@@ -406,7 +432,21 @@ def _panel(
                 label=name if len(series) > 1 else None,
             )
             known = [(i, v) for i, v in enumerate(values) if v == v]
-            # Uma série: valor em cada ponto. Várias: só o último, para não sobrepor.
+            if not single:
+                # Várias séries: valor em cada ponto, na cor da série; o último vai ao lado.
+                for position, value in known[:-1]:
+                    axis.annotate(
+                        _number(value, percent),
+                        (position, value),
+                        xytext=(0, 5),
+                        textcoords="offset points",
+                        ha="center",
+                        va="bottom",
+                        fontsize=9 if len(known) <= 24 else 8,
+                        family=family,
+                        color=color,
+                        weight="bold",
+                    )
             for order, (position, value) in enumerate(known if single else known[-1:]):
                 # Vale da linha: rótulo abaixo do ponto, para não ficar sobre a linha.
                 below = (
@@ -451,7 +491,8 @@ def _panel(
             labels if many or not long_labels else [_wrap(label) for label in labels],
             rotation=45 if many and long_labels else 0,
             ha="right" if many and long_labels else "center",
-            fontsize=11,
+            # Curvas com várias séries e muitos semestres: rótulos do eixo sem encostar.
+            fontsize=9 if count > 16 and not bars_kind and not single else 11,
         )
     if bars_kind and count < 4:
         # Poucas categorias: margem lateral para a barra não ocupar o gráfico inteiro.
@@ -567,20 +608,70 @@ def _horizontal_bars(
     family: str,
     part: tuple[int, int] | None,
     percent: bool,
+    palette: Sequence[str],
 ) -> None:
-    """Categorias na ordem da tabela, de cima para baixo, com o valor na ponta."""
-    values = _series_values(table, specification.series[0], rows)
+    """Categorias na ordem da tabela, de cima para baixo, com o valor na ponta.
+
+    Pilha: um segmento por série, valor dentro do segmento quando cabe e total na ponta.
+    """
     positions = range(len(labels))
-    bars = axis.barh(positions, values, height=0.55, color=colors["blue"])
     axis.set_yticks(positions, [_wrap(label, 44) for label in labels], fontsize=10)
-    axis.bar_label(
-        bars,
-        labels=["" if v != v else _number(v, percent) for v in values],
-        padding=4,
-        fontsize=10,
-        family=family,
-        color=colors["black"],
-    )
+    if specification.kind == "stacked_bar":
+        left = [0.0] * len(labels)
+        scale = (largest if largest > 0 else 1) * 1.15
+        for index, name in enumerate(specification.series):
+            values = [0.0 if v != v else v for v in _series_values(table, name, rows)]
+            color = palette[index % len(palette)]
+            axis.barh(
+                positions,
+                values,
+                left=left,
+                height=0.55,
+                color=color,
+                edgecolor=colors["white"],
+                linewidth=0.6,
+                label=name,
+            )
+            for position, (value, base) in enumerate(zip(values, left, strict=True)):
+                text = _number(value, percent)
+                # Largura útil aproximada do eixo: 6,5 polegadas; texto de 10 pt.
+                if value > 0 and value / scale * 6.5 * 72 >= len(text) * 6.2 + 4:
+                    axis.text(
+                        base + value / 2,
+                        position,
+                        text,
+                        ha="center",
+                        va="center",
+                        fontsize=10,
+                        family=family,
+                        color=_text_color(color),
+                    )
+            left = [a + b for a, b in zip(left, values, strict=True)]
+        for position, total in enumerate(left):
+            if total > 0:
+                axis.annotate(
+                    _number(total, percent),
+                    (total, position),
+                    xytext=(4, 0),
+                    textcoords="offset points",
+                    ha="left",
+                    va="center",
+                    fontsize=10,
+                    family=family,
+                    color=colors["black"],
+                    weight="bold",
+                )
+    else:
+        values = _series_values(table, specification.series[0], rows)
+        bars = axis.barh(positions, values, height=0.55, color=colors["blue"])
+        axis.bar_label(
+            bars,
+            labels=["" if v != v else _number(v, percent) for v in values],
+            padding=4,
+            fontsize=10,
+            family=family,
+            color=colors["black"],
+        )
     # Último painel com menos itens mantém a espessura das barras dos anteriores.
     rows_shown = MAX_BARS_PER_PANEL if part is not None else max(len(labels), 4)
     axis.set_ylim(rows_shown - 0.5, -0.5)
@@ -610,7 +701,11 @@ def _finish(
     if horizontal:
         # Nomes longos empurram o eixo para a direita; o título fica na margem da figura.
         figure.suptitle(title, x=0.012, y=0.965, ha="left", va="top", **style)
-        axis.set_xlabel(unit, family=family, fontsize=11)
+        axis.set_xlabel(
+            "\n".join(textwrap.wrap(unit, 60)[:2]) if len(unit) > 60 else unit,
+            family=family,
+            fontsize=11,
+        )
     else:
         axis.set_title(title, loc="left", pad=14 + 22 * legend_rows, **style)
         # Unidade longa em até duas linhas, sem sair da figura.

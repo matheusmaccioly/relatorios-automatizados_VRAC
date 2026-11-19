@@ -8,10 +8,17 @@ from zipfile import ZipFile
 
 import pytest
 
-from vrac.analyses.academic import AnalysisFilters, AnalysisKind, calculate, faculty_period
+from vrac.analyses.academic import (
+    AnalysisFilters,
+    AnalysisKind,
+    calculate,
+    faculty_period,
+    function_periods,
+)
 from vrac.analyses.academic_data import (
     ALL_DEPARTMENTS,
     AppointmentRow,
+    FunctionRow,
     HistoryRow,
     ScholarshipRow,
     StudentRow,
@@ -234,7 +241,21 @@ def test_functions_follow_gratification_page_and_hide_unavailable_synthetic_evid
     assert by_function.columns == ("Gratificação", "Professores")
     assert sum(r[1] for r in by_function.rows) >= 1
     assert all(len(row) == 4 for row in table(result, "function_comparison").rows)
-    assert [c.table for c in result.charts] == ["by_function", "by_department", "by_month"]
+    # Com mais de um quadro no recorte, função e mês trazem uma série por quadro.
+    assert [c.table for c in result.charts] == [
+        "by_function_by_cadre",
+        "by_department",
+        "by_month_by_cadre",
+    ]
+    for wide, narrow in (
+        ("by_function_by_cadre", "by_function"),
+        ("by_month_by_cadre", "by_month"),
+    ):
+        totals = dict(table(result, narrow).rows)
+        assert {row[0]: sum(row[1:]) for row in table(result, wide).rows} == totals
+    cadre = table(result, "by_function_by_cadre").columns[1]
+    one = calculate(AnalysisKind.FUNCTIONS, unavailable, replace(FILTERS, cadres=(cadre,)))
+    assert [c.table for c in one.charts] == ["by_function", "by_department", "by_month"]
 
     observed_empty = calculate(AnalysisKind.FUNCTIONS, replace(source, appointments=()), FILTERS)
     observed_metrics = {m.label: m for m in observed_empty.metrics}
@@ -253,6 +274,64 @@ def test_functions_follow_gratification_page_and_hide_unavailable_synthetic_evid
     assert metrics["Professores com dupla função"].status == "Fonte indisponível"
     assert metrics["Registros de gratificação"].status == "Fonte indisponível"
     assert any("gratificações indisponível" in note for note in result.notes)
+
+
+def test_functions_reach_competences_before_the_first_semester_of_the_other_analyses() -> None:
+    source = load_fixture("SINT-A")
+    registration = next(r.registration for r in source.functions if r.registration)
+    department = next(r.department for r in source.functions if r.registration == registration)
+    early = FunctionRow(department, None, registration, 2019, 3, "Função antiga sintética", None)
+    wide = replace(source, functions=(*source.functions, early))
+    assert function_periods(wide)[0] == "2019.1" and "2019.1" not in wide.periods
+    assert function_periods(source) == source.periods
+    base = replace(FILTERS, first_period=source.periods[0], last_period=source.periods[-1])
+    # Sem pedir o início próprio, vale o intervalo selecionado.
+    narrow = calculate(AnalysisKind.FUNCTIONS, wide, base)
+    assert "Função antiga sintética" not in dict(table(narrow, "by_function").rows)
+    result = calculate(AnalysisKind.FUNCTIONS, wide, replace(base, functions_first_period="2019.1"))
+    assert dict(table(result, "by_function").rows)["Função antiga sintética"] == 1
+    assert ("2019-03", 1) in table(result, "by_month").rows
+    assert result.filters.first_period == "2019.1" and not result.filters.functions_first_period
+    assert any("2019.1" in note and "painel" in note for note in result.notes)
+    # As demais análises seguem nos próprios semestres e recusam o semestre extra.
+    assert (
+        calculate(AnalysisKind.HISTORY, wide, base).tables
+        == calculate(AnalysisKind.HISTORY, source, base).tables
+    )
+    with pytest.raises(ValueError):
+        calculate(AnalysisKind.HISTORY, wide, replace(base, first_period="2019.1"))
+    with pytest.raises(ValueError):
+        calculate(AnalysisKind.FUNCTIONS, wide, replace(base, functions_first_period="2018.1"))
+
+
+def test_workload_charts_split_teachers_by_cadre_and_keep_the_totals() -> None:
+    result = calculate(AnalysisKind.WORKLOAD, load_fixture("SINT-A"), FILTERS)
+    assert [c.table for c in result.charts] == [
+        "indicators_by_cadre",
+        "real_hours_by_cadre",
+        "contract_hours_by_cadre",
+    ]
+    assert [c.kind for c in result.charts] == ["grouped_bar", "line", "line"]
+    for wide, narrow in (
+        ("indicators_by_cadre", "indicators"),
+        ("real_hours_by_cadre", "real_distribution"),
+        ("contract_hours_by_cadre", "contract_distribution"),
+    ):
+        totals = dict(table(result, narrow).rows)
+        assert {row[0]: sum(row[1:]) for row in table(result, wide).rows} == totals
+        assert [row[0] for row in table(result, wide).rows] == [
+            row[0] for row in table(result, narrow).rows
+        ]
+    cadres = table(result, "indicators_by_cadre").columns[1:]
+    assert set(cadres) == {row[3] or "Não informado" for row in table(result, "workload").rows}
+    one = calculate(
+        AnalysisKind.WORKLOAD, load_fixture("SINT-A"), replace(FILTERS, cadres=cadres[:1])
+    )
+    assert [c.table for c in one.charts] == [
+        "indicators",
+        "real_distribution",
+        "contract_distribution",
+    ]
 
 
 def student(reg, period, status="MT", entry=20241, kind="Ingresso sintético", course="C1"):

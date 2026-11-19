@@ -30,6 +30,7 @@ FILTER_LABELS = {
     "group_b_categories": "Grupo B — categorias",
     "group_b_name": "Grupo B — nome",
     "statuses": "Situação",
+    "functions_first_period": "Gratificações desde",
 }
 
 
@@ -66,6 +67,7 @@ def table_csv(
     metadata += [
         (f"Filtro: {FILTER_LABELS[key]}", ", ".join(value) if isinstance(value, tuple) else value)
         for key, value in asdict(result.filters).items()
+        if key != "functions_first_period" or value  # só quando há início próprio
     ]
     metadata += [("Aviso", value) for value in result.notes]
     if context is not None:

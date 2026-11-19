@@ -32,7 +32,7 @@ SHARED = PREFIX.rstrip("_")
 QUESTION = "Como evoluíram as matrículas no período?"
 DESCRIPTION = (
     "Alunos e bolsistas matriculados, formados e ingressantes por ano e semestre, como na "
-    "Análise Geral do painel, contados em matrículas distintas."
+    "Análise Geral do painel, e os matriculados por curso, contados em matrículas distintas."
 )
 SOURCE_NOTES = (
     "Matrículas distintas não equivalem a pessoas únicas.",
@@ -232,7 +232,7 @@ def _render(branding: Branding) -> None:
         _discard()
         with st.spinner("Calculando a análise..."):
             st.session_state[PREFIX + "result"] = calculate(
-                options, departments, start, end, filters
+                options, departments, start, end, filters, facets["curso"]
             )
         st.session_state[PREFIX + "generated"] = datetime.now(UTC)
     result = st.session_state.get(PREFIX + "result")

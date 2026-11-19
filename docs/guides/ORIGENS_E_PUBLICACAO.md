@@ -60,7 +60,7 @@ analítica ou visual.
 A configuração compartilhada usa `server.fileWatcherType=auto`, para observar
 mudanças nos módulos importados. Os atalhos locais podem continuar desativando
 essa observação por argumento de linha de comando. A versão do pacote nesta
-entrega é `0.1.9`, consistente em `pyproject.toml` e `uv.lock`.
+entrega é `0.1.10`, consistente em `pyproject.toml` e `uv.lock`.
 
 A [documentação de configuração do Streamlit](https://docs.streamlit.io/develop/api-reference/configuration/config.toml)
 explica que `none` desativa a observação de arquivos. A mudança no arquivo de
@@ -79,7 +79,7 @@ a identificação JUR ainda requer conferência e não foi convertida em outra s
 
 A publicação não amplia permissões nem recarrega o lote. Validar com Matheus e
 Talita a consulta autenticada, os filtros e as exportações no ambiente web.
-O cabeçalho contém o atributo técnico `data-vrac-release="0.1.9"` para conferir
+O cabeçalho contém o atributo técnico `data-vrac-release="0.1.10"` para conferir
 a versão efetivamente renderizada, sem exibir informações internas.
 
 ## Centros e departamentos nas análises institucionais
@@ -169,3 +169,14 @@ A aba Carga horária dos professores parecia não calcular: a identificação do
 recalculada sobre todas as linhas várias vezes a cada clique. Agora é calculada uma vez
 por leitura da base, com o mesmo valor. Vale para as demais análises de Docentes. Sem
 mudança de cálculo, schema, dados ou permissões.
+
+## Séries por quadro, alunos por curso e rótulos em todos os pontos — versão 0.1.10
+
+Carga horária e Gratificações ganham tabelas por quadro; com dois ou mais quadros no
+recorte, os gráficos trazem uma série por quadro (barras lado a lado, curvas e barras
+empilhadas deitadas por função). Alunos ganha o gráfico de matriculados (MT e MC) por
+curso, até 8 cursos, pela mesma consulta já publicada. Curvas com várias séries mostram
+o valor em todos os pontos. Gratificações passam a aceitar competências anteriores ao
+primeiro semestre das demais análises (campo "Gratificações desde"); isso só tem efeito
+depois de uma nova carga com essas competências. Sem mudança de schema, dados ou
+permissões.

@@ -257,7 +257,11 @@ def interactive_chart(result: CalculatedAnalysis, spec: ChartSpec, branding: Bra
                 sort=_reference_order(records),
                 axis=alt.Axis(
                     labelLimit=LABEL_LIMIT,
-                    **({"labelExpr": _indicator_labels()} if spec.table == "indicators" else {}),
+                    **(
+                        {"labelExpr": _indicator_labels()}
+                        if spec.table in {"indicators", "indicators_by_cadre"}
+                        else {}
+                    ),
                 ),
             ),
             "x": alt.X(
@@ -281,6 +285,11 @@ def interactive_chart(result: CalculatedAnalysis, spec: ChartSpec, branding: Bra
         ).encode(**position, text="Valor exibido:N", color=alt.value(colors["black"]))
         height = max(40, rows * (len(spec.series) * 20 + 14))
         return _theme((bars + labels).properties(height=height), branding)
+    references = list(dict.fromkeys(record["Referência"] for record in records))
+    if spec.kind == "stacked_bar" and (
+        len(references) > 8 or any(len(str(value)) > 14 for value in references)
+    ):
+        return _theme(_stacked_rows(records, spec, references, branding), branding)
     x = alt.X(
         "Referência:O",
         title=spec.x,
@@ -289,7 +298,7 @@ def interactive_chart(result: CalculatedAnalysis, spec: ChartSpec, branding: Bra
     )
     y = alt.Y(
         "Valor:Q",
-        title="Presenças por quadro" if spec.kind == "stacked_bar" else None,
+        title="Presenças por quadro" if spec.table in {"history", "monthly_history"} else None,
         stack="zero" if spec.kind == "stacked_bar" else None,
         scale=alt.Scale(zero=True),
         axis=alt.Axis(tickCount=5),
@@ -316,7 +325,104 @@ def interactive_chart(result: CalculatedAnalysis, spec: ChartSpec, branding: Bra
     dots = base.mark_point(filled=True, size=120, stroke=colors["white"], strokeWidth=2).encode(
         x=x, y=y, opacity=alt.condition(focus, alt.value(1), alt.value(0))
     )
-    return _theme(alt.layer(line, guide, dots, catcher).properties(height=300), branding)
+    layers = [line, guide, dots, catcher]
+    if several:
+        # Valor em cada ponto, na cor da série, quando a largura comporta; ausente não
+        # recebe rótulo. A linha-guia e a tabela trazem todos os valores.
+        observed = [record for record in records if record["Valor"] is not None]
+        values = (
+            alt.Chart(alt.Data(values=observed))
+            .mark_text(dy=-10, fontWeight=600)
+            .encode(
+                x=x,
+                y=y,
+                text="Valor exibido:N",
+                color=alt.Color(
+                    "Série:N",
+                    scale=alt.Scale(domain=list(spec.series), range=list(branding.series)),
+                    legend=None,
+                ),
+                opacity=alt.condition(selection, alt.value(1), alt.value(0.18)),
+                size=alt.condition(
+                    f"width / {max(1, len(references))} >= 26", alt.value(11), alt.value(0)
+                ),
+            )
+        )
+        layers.insert(1, values)
+    return _theme(alt.layer(*layers).properties(height=300), branding)
+
+
+def _stacked_rows(
+    records: list[dict], spec: ChartSpec, references: list, branding: Branding
+) -> alt.Chart:
+    """Pilha deitada para categorias de nome longo: um segmento por série, total na ponta."""
+    import altair as alt
+
+    colors = branding.tokens["colors"]
+    palette = list(branding.series)
+    selection = alt.selection_point(fields=["Série"], bind="legend")
+    # Os registros seguem iguais aos da tabela; a pilha é ordenada pelo nome da série.
+    stack = sorted(spec.series)
+    totals, inside = [], []
+    for reference in references:
+        left = 0
+        own = [r for r in records if r["Referência"] == reference]
+        for record in sorted(own, key=lambda r: stack.index(r["Série"])):
+            value = record["Valor"] or 0
+            if value:
+                fill = palette[spec.series.index(record["Série"]) % len(palette)]
+                inside.append({**record, "Posição": left + value / 2, "Tinta": _text_on(fill)})
+            left += value
+        totals.append({"Referência": reference, "Total": left, "Texto": _number_label(left)})
+    largest = max((item["Total"] for item in totals), default=0) or 1
+    y = alt.Y("Referência:N", title=None, sort=references, axis=alt.Axis(labelLimit=LABEL_LIMIT))
+    bars = (
+        alt.Chart(alt.Data(values=records))
+        .mark_bar(size=BAR_THICKNESS, stroke=colors["white"], strokeWidth=1)
+        .encode(
+            y=y,
+            x=alt.X(
+                "Valor:Q",
+                title=None,
+                stack="zero",
+                scale=alt.Scale(zero=True, domainMax=largest * 1.12),
+                axis=alt.Axis(labels=False, grid=False),
+            ),
+            color=alt.Color(
+                "Série:N",
+                scale=alt.Scale(domain=list(spec.series), range=palette),
+                legend=_legend(spec.series),
+            ),
+            order=alt.Order("Série:N", sort="ascending"),
+            opacity=alt.condition(selection, alt.value(1), alt.value(0.18)),
+            tooltip=[
+                alt.Tooltip("Referência:N", title=spec.x),
+                alt.Tooltip("Série:N"),
+                alt.Tooltip("Valor exibido:N", title="Valor"),
+                alt.Tooltip("Unidade:N"),
+            ],
+        )
+        .add_params(selection)
+    )
+    segment = (
+        alt.Chart(alt.Data(values=inside))
+        .mark_text(fontWeight=600)
+        .encode(
+            y=alt.Y("Referência:N", sort=references),
+            x=alt.X("Posição:Q"),
+            text="Valor exibido:N",
+            color=alt.Color("Tinta:N", scale=None),
+            size=alt.condition(
+                f"datum.Valor / {largest * 1.12} * width >= 22", alt.value(11), alt.value(0)
+            ),
+        )
+    )
+    total = (
+        alt.Chart(alt.Data(values=totals))
+        .mark_text(align="left", dx=6, color=colors["black"], fontSize=12, fontWeight=600)
+        .encode(y=alt.Y("Referência:N", sort=references), x=alt.X("Total:Q"), text="Texto:N")
+    )
+    return alt.layer(bars, segment, total).properties(height=max(120, 34 * len(references)))
 
 
 def interactive_bars(
