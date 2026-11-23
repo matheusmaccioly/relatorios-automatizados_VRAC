@@ -5,12 +5,14 @@ Somente apresentação: códigos, nomes e textos. Nenhum cálculo ou acesso a da
 
 from dataclasses import dataclass
 
+from vrac.analyses.academic import PAYMENTS_KIND
 from vrac.analyses.student_scholarships import DESCRIPTION, QUESTION, SCHOLARSHIPS_KIND, TITLE
 
 VIEW_KEY = "vrac-view"
 FACULTY_PICKER = "docentes_analysis"
 STUDENTS_PICKER = "alunos_analysis"
 SCHOLARSHIPS_PREFIX = "student_scholarships"
+PAYMENTS_PREFIX = "student_payments"
 PANORAMA = "panorama"
 ALL_FACULTY = "todas"
 FACULTY_CODES = ("R01", "R02", "R03", "R04", "R05")
@@ -104,6 +106,13 @@ STUDENTS = Area(
     ),
 )
 SCHOLARSHIPS = Analysis(SCHOLARSHIPS_KIND, TITLE, QUESTION, DESCRIPTION)
+PAYMENTS = Analysis(
+    PAYMENTS_KIND,
+    "Análise de Pagantes x Bolsistas",
+    "Como evoluíram as matrículas e os ingressos por tipo de bolsa?",
+    "Totais semestrais de matriculados e ingressantes, com bolsas integrais, "
+    "parciais e pagantes integrais.",
+)
 FINANCE = Area(
     "financeira",
     "Financeira (em breve)",
@@ -122,7 +131,7 @@ AREAS = (FACULTY, STUDENTS, FINANCE, PROJECTS)
 
 
 def area_of(code: str) -> Area:
-    if code == SCHOLARSHIPS.code:
+    if code in {SCHOLARSHIPS.code, PAYMENTS.code}:
         return STUDENTS
     return next(area for area in AREAS if any(item.code == code for item in area.analyses))
 

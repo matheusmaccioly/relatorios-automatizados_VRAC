@@ -25,6 +25,7 @@ from vrac.db.institutional_students import (
 )
 from vrac.demo_data import DemoDataError
 from vrac.department_hierarchy import ALL_CENTERS, ALL_DEPARTMENTS, institutional_hierarchy
+from vrac.organisation_ui import student_organisation_filters
 from vrac.provenance import INSTITUTIONAL_SOURCE, nature
 from vrac.ui_kit import filter_review, info_button, scroll_to, step, used_filters
 
@@ -90,13 +91,9 @@ def _render(branding: Branding) -> None:
             clear()
             st.session_state[PREFIX + "scope"] = options
         hierarchy = institutional_hierarchy(options.departments)
-        centers = (ALL_CENTERS, *hierarchy.centers)
-        center_key = PREFIX + "center"
-        if st.session_state.get(center_key, ALL_CENTERS) not in centers:
-            st.session_state[center_key] = ALL_CENTERS
         autorun = st.session_state.pop("alunos_autorun", False)
         if autorun:
-            st.session_state[center_key] = ALL_CENTERS
+            st.session_state[PREFIX + "center"] = ALL_CENTERS
             st.session_state[PREFIX + "center_scope"] = ALL_CENTERS
             requested = st.session_state.get("alunos_department", ALL_DEPARTMENTS)
             if requested == ALL_DEPARTMENTS:
@@ -109,25 +106,7 @@ def _render(branding: Branding) -> None:
                     "O departamento solicitado está pendente ou não está autorizado para alunos."
                 )
                 return
-        first, second = st.columns(2)
-        with first:
-            center = st.selectbox(
-                "Centro", centers, key=center_key, help="Restringe a lista de departamentos."
-            )
-        available = hierarchy.departments_for(center)
-        if st.session_state.get(PREFIX + "center_scope") != center:
-            _discard()
-            st.session_state[PREFIX + "departments"] = list(available)
-            st.session_state[PREFIX + "center_scope"] = center
-        with second:
-            departments = tuple(
-                st.multiselect(
-                    "Departamentos",
-                    available,
-                    default=available,
-                    key=PREFIX + "departments",
-                )
-            )
+        center, departments = student_organisation_filters(hierarchy, prefix=SHARED)
         with st.container(horizontal=True, vertical_alignment="center"):
             st.caption(f"{hierarchy.note} Lote de dados {options.batch[:8]}.")
             info_button(

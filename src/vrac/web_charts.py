@@ -225,6 +225,7 @@ def interactive_chart(result: CalculatedAnalysis, spec: ChartSpec, branding: Bra
     if spec.table == "monthly_history":
         return _monthly_chart(records, spec, branding)
     colors = branding.tokens["colors"]
+    palette = list(branding.chart_palette(spec.color_tokens))
     data = alt.Data(values=records)
     selection = alt.selection_point(fields=["Série"], bind="legend")
     several = len(spec.series) > 1
@@ -233,7 +234,7 @@ def interactive_chart(result: CalculatedAnalysis, spec: ChartSpec, branding: Bra
         .encode(
             color=alt.Color(
                 "Série:N",
-                scale=alt.Scale(domain=list(spec.series), range=list(branding.series)),
+                scale=alt.Scale(domain=list(spec.series), range=palette),
                 legend=_legend(spec.series) if several else None,
             ),
             opacity=alt.condition(selection, alt.value(1), alt.value(0.18)),
@@ -286,6 +287,49 @@ def interactive_chart(result: CalculatedAnalysis, spec: ChartSpec, branding: Bra
         height = max(40, rows * (len(spec.series) * 20 + 14))
         return _theme((bars + labels).properties(height=height), branding)
     references = list(dict.fromkeys(record["Referência"] for record in records))
+    if spec.kind == "stacked_column":
+        height = 320
+        x = alt.X(
+            "Referência:N",
+            title=spec.x,
+            sort=references,
+            scale=alt.Scale(domain=references),
+            axis=alt.Axis(labelAngle=0, labelOverlap="greedy"),
+        )
+        bars = (
+            base.mark_bar(stroke=colors["white"], strokeWidth=0.6)
+            .encode(
+                x=x,
+                y=alt.Y(
+                    "Valor:Q",
+                    title=chart_unit(result, spec),
+                    stack="zero",
+                    scale=alt.Scale(zero=True),
+                    axis=alt.Axis(tickMinStep=1, tickCount=5),
+                ),
+                order=alt.Order("Ordem:Q", sort="ascending"),
+            )
+            .transform_calculate(
+                Ordem=f"indexof({json.dumps(spec.series, ensure_ascii=False)}, datum['Série'])"
+            )
+        )
+        shared = _shared_rows(records, spec.series)
+        tooltip = [alt.Tooltip("Referência:N", title=spec.x)]
+        if spec.total_column is not None:
+            table = next(t for t in result.tables if t.key == spec.table)
+            total_index = table.columns.index(spec.total_column)
+            for hover_row, table_row in zip(shared, table.rows, strict=True):
+                hover_row["Total de referência"] = _number_label(table_row[total_index])
+            tooltip.append(alt.Tooltip("Total de referência:N", title=spec.total_column))
+        _, guide, catcher = _crosshair(
+            shared,
+            spec.series,
+            x,
+            branding,
+            height=height,
+            extra_tooltip=tooltip,
+        )
+        return _theme(alt.layer(bars, guide, catcher).properties(height=height), branding)
     if spec.kind == "stacked_bar" and (
         len(references) > 8 or any(len(str(value)) > 14 for value in references)
     ):
@@ -339,7 +383,7 @@ def interactive_chart(result: CalculatedAnalysis, spec: ChartSpec, branding: Bra
                 text="Valor exibido:N",
                 color=alt.Color(
                     "Série:N",
-                    scale=alt.Scale(domain=list(spec.series), range=list(branding.series)),
+                    scale=alt.Scale(domain=list(spec.series), range=palette),
                     legend=None,
                 ),
                 opacity=alt.condition(selection, alt.value(1), alt.value(0.18)),

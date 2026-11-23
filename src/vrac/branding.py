@@ -25,6 +25,10 @@ class Branding:
         """Ordem fixa das séries dos gráficos, igual na tela e nas exportações."""
         return tuple(self.tokens["charts"]["series"])
 
+    def chart_palette(self, color_tokens: tuple[str, ...]) -> tuple[str, ...]:
+        """Permite escolher cores da marca para séries com papéis fixos."""
+        return tuple(self.tokens["colors"][key] for key in color_tokens) or self.series
+
     @property
     def styles(self) -> str:
         values = self.tokens["colors"] | self.tokens["typography"]

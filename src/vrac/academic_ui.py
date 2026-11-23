@@ -538,8 +538,10 @@ def _visible_charts(result: CalculatedAnalysis) -> list[tuple[int, ChartSpec]]:
 
 
 def _full_width(result: CalculatedAnalysis, specification: ChartSpec) -> bool:
-    if specification.table == "monthly_history" or (
-        result.kind == SCHOLARSHIPS_KIND and specification.table == "ingresso"
+    if (
+        specification.kind == "stacked_column"
+        or specification.table == "monthly_history"
+        or (result.kind == SCHOLARSHIPS_KIND and specification.table == "ingresso")
     ):
         return True
     table = next(t for t in result.tables if t.key == specification.table)

@@ -64,6 +64,8 @@ from vrac.navigation import (
     FACULTY,
     FACULTY_PICKER,
     PANORAMA,
+    PAYMENTS,
+    PAYMENTS_PREFIX,
     SCHOLARSHIPS,
     SCHOLARSHIPS_PREFIX,
     STUDENTS,
@@ -76,8 +78,9 @@ from vrac.navigation import (
 from vrac.organisation_ui import OrganisationScope, organisation_filters
 from vrac.provenance import INSTITUTIONAL_SOURCE, nature
 from vrac.settings import ConfigurationError, DataMode, DemoSource, Settings, load_settings
+from vrac.student_payments_ui import clear as clear_payments
 from vrac.student_scholarships_ui import clear as clear_scholarships
-from vrac.student_scholarships_ui import configured_csv
+from vrac.student_scholarships_ui import configured_csv, configured_extract
 from vrac.ui_kit import (
     data_table,
     download_button,
@@ -97,6 +100,7 @@ RECORDS_TITLE = "Conferir dados sintéticos"
 PREFIXES = {
     PANORAMA: "overview",
     SCHOLARSHIPS.code: SCHOLARSHIPS_PREFIX,
+    PAYMENTS.code: PAYMENTS_PREFIX,
     **dict.fromkeys((*COMPLETE_CODES[:-1], ALL_FACULTY), "suite"),
 }
 STUDENTS_PREFIX = "alunos"
@@ -149,7 +153,7 @@ def _header(branding: Branding) -> None:
     marks = branding.tokens["marks"]
     with st.container(key="vrac-header"):
         st.html(
-            '<div class="vrac-marca" data-vrac-release="0.1.11">'
+            '<div class="vrac-marca" data-vrac-release="0.1.12">'
             f'<img src="{branding.logo_url}" alt="{marks["logo_alt"]}" '
             f'width="{marks["display_width"]}"><span class="sep" aria-hidden="true"></span>'
             '<span class="nome">Análises acadêmicas'
@@ -171,6 +175,7 @@ def _clear_all_results() -> None:
 
     clear_students()
     clear_scholarships()
+    clear_payments()
     for key in ("demo_data", "demo_filters"):
         st.session_state.pop(key, None)
     _clear_overview()
@@ -223,7 +228,8 @@ def _go_home() -> None:
 
 def _analysis_label(code: str) -> str:
     area = area_of(code)
-    analysis = SCHOLARSHIPS if code == SCHOLARSHIPS.code else area.analysis(code)
+    extra = {item.code: item for item in (SCHOLARSHIPS, PAYMENTS)}
+    analysis = extra.get(code) or area.analysis(code)
     return f"{area.title} · {analysis.name}"
 
 
@@ -234,12 +240,13 @@ def _home_scope(hierarchy, department: str) -> OrganisationScope:
     return OrganisationScope(ALL_CENTERS, department, (department,))
 
 
-def _home(settings: Settings, branding: Branding, *, scholarships: bool) -> None:
+def _home(settings: Settings, branding: Branding, *, scholarships: bool, payments: bool) -> None:
     """Porta de entrada: atalho que já calcula e áreas que levam a cada análise."""
+    extras = tuple(
+        item for item, enabled in ((SCHOLARSHIPS, scholarships), (PAYMENTS, payments)) if enabled
+    )
     areas = tuple(
-        replace(area, analyses=(*area.analyses, SCHOLARSHIPS))
-        if scholarships and area is STUDENTS
-        else area
+        replace(area, analyses=(*area.analyses, *extras)) if area is STUDENTS else area
         for area in AREAS
     )
     with st.container(key="vrac-home-hero"):
@@ -383,10 +390,13 @@ def _students_area(
     *,
     active: bool,
     scholarship_csv: Path | None = None,
+    payments_tsv: Path | None = None,
 ) -> None:
     _area_intro(STUDENTS)
     if settings.data_mode == DataMode.PSEUDONYMIZED:
         names = {item.code: item.name for item in (*STUDENTS.analyses, SCHOLARSHIPS)}
+        if payments_tsv is not None:
+            names[PAYMENTS.code] = PAYMENTS.name
         if st.session_state.get(STUDENTS_PICKER) not in names:
             st.session_state[STUDENTS_PICKER] = "R06"
         code = st.segmented_control(
@@ -401,6 +411,12 @@ def _students_area(
 
             _question(SCHOLARSHIPS.question, SCHOLARSHIPS.description)
             render_scholarships(scholarship_csv, branding, active=active)
+            return
+        if code == PAYMENTS.code and payments_tsv is not None:
+            from vrac.student_payments_ui import render as render_payments
+
+            _question(PAYMENTS.question, PAYMENTS.description)
+            render_payments(payments_tsv, branding, active=active)
             return
 
         from vrac.student_general_ui import DESCRIPTION, QUESTION, render
@@ -486,9 +502,12 @@ def _authorized_content(settings: Settings, branding: Branding, notice) -> None:
         st.stop()
     notice.warning(nature(options.source))
     scholarship_csv = configured_csv(settings)
+    payments_tsv = configured_extract(settings, "VRAC_PAGANTES_BOLSISTAS_TSV")
     scholarships = settings.data_mode == DataMode.PSEUDONYMIZED
     if not scholarships:
         clear_scholarships()
+    if payments_tsv is None:
+        clear_payments()
 
     # Todas as abas são executadas para preservar os filtros ao navegar entre elas;
     # a base de cada área só é lida enquanto a sua aba está aberta.
@@ -496,7 +515,7 @@ def _authorized_content(settings: Settings, branding: Branding, notice) -> None:
         VIEWS, key=VIEW_KEY, on_change="rerun"
     )
     with home_tab:
-        _home(settings, branding, scholarships=scholarships)
+        _home(settings, branding, scholarships=scholarships, payments=payments_tsv is not None)
     with faculty_tab:
         _faculty_area(settings, branding, options, active=bool(faculty_tab.open))
     with students_tab:
@@ -506,6 +525,7 @@ def _authorized_content(settings: Settings, branding: Branding, notice) -> None:
             options,
             active=bool(students_tab.open),
             scholarship_csv=scholarship_csv,
+            payments_tsv=payments_tsv,
         )
     soon = [area for area in AREAS if not area.available]
     for tab, area in zip(soon_tabs, soon, strict=True):

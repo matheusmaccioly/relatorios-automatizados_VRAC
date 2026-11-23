@@ -24,6 +24,7 @@ from vrac.db.institutional_students import load_options
 from vrac.demo_data import DemoDataError
 from vrac.department_hierarchy import ALL_CENTERS, ALL_DEPARTMENTS, institutional_hierarchy
 from vrac.navigation import SCHOLARSHIPS_PREFIX
+from vrac.organisation_ui import student_organisation_filters
 from vrac.provenance import INSTITUTIONAL_SOURCE, LOCAL_SCHOLARSHIPS_SOURCE, nature
 from vrac.settings import DataMode, DemoSource, Environment, Settings
 from vrac.student_general_ui import render_results
@@ -34,7 +35,7 @@ FILTERS = ACADEMIC_FILTERS | MOVEMENT_FILTERS
 CHART_LEVELS = ("Curso/Programa", "Curso e habilitação")
 
 
-def configured_csv(settings: Settings) -> Path | None:
+def configured_extract(settings: Settings, variable: str) -> Path | None:
     """O operador habilita o extrato na VM, com o servidor vinculado ao loopback."""
     if (
         settings.environment != Environment.DEVELOPMENT
@@ -43,8 +44,12 @@ def configured_csv(settings: Settings) -> Path | None:
         or st.get_option("server.address") not in {"127.0.0.1", "::1"}
     ):
         return None
-    path = os.environ.get("VRAC_BOLSAS_CSV")
+    path = os.environ.get(variable)
     return Path(path) if path else None
+
+
+def configured_csv(settings: Settings) -> Path | None:
+    return configured_extract(settings, "VRAC_BOLSAS_CSV")
 
 
 def _discard() -> None:
@@ -131,42 +136,19 @@ def _render(path: Path | None, branding: Branding) -> None:
         clear()
         st.session_state[PREFIX + "scope"] = scope
     hierarchy = institutional_hierarchy(data.departments)
-    center_key = PREFIX + "center"
-    centers = (ALL_CENTERS, *hierarchy.centers)
     if autorun and requested not in (ALL_DEPARTMENTS, *data.departments):
         _discard()
         st.warning("O departamento solicitado não está disponível no seu recorte de bolsas.")
         return
     if autorun:
-        st.session_state[center_key] = ALL_CENTERS
+        st.session_state[PREFIX + "center"] = ALL_CENTERS
         st.session_state[PREFIX + "center_scope"] = ALL_CENTERS
         st.session_state[PREFIX + "departments"] = (
             list(data.departments) if requested == ALL_DEPARTMENTS else [requested]
         )
-    if st.session_state.get(center_key, ALL_CENTERS) not in centers:
-        st.session_state[center_key] = ALL_CENTERS
-
     with st.container(key="vrac-panel-alunos-bolsas-filters"):
         step(1, "Defina o recorte")
-        first, second = st.columns(2)
-        with first:
-            center = st.selectbox(
-                "Centro", centers, key=center_key, help="Restringe a lista de departamentos."
-            )
-        departments_available = hierarchy.departments_for(center)
-        if st.session_state.get(PREFIX + "center_scope") != center:
-            _discard()
-            st.session_state.pop(PREFIX + "departments", None)
-            st.session_state[PREFIX + "center_scope"] = center
-        with second:
-            departments = tuple(
-                st.multiselect(
-                    "Departamentos",
-                    departments_available,
-                    default=departments_available,
-                    key=PREFIX + "departments",
-                )
-            )
+        center, departments = student_organisation_filters(hierarchy, prefix=SCHOLARSHIPS_PREFIX)
         with st.container(horizontal=True, vertical_alignment="center"):
             st.caption(f"{hierarchy.note} Lote de dados {data.fingerprint[:8]}.")
             info_button(

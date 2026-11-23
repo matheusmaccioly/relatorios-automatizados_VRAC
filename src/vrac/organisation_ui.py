@@ -28,7 +28,10 @@ class OrganisationScope:
 
 
 def organisation_filters(
-    hierarchy: DepartmentHierarchy, *, prefix: str, department_label: str = "Departamento"
+    hierarchy: DepartmentHierarchy,
+    *,
+    prefix: str,
+    department_label: str = "Departamento",
 ) -> OrganisationScope:
     center_key, department_key = f"{prefix}_center", f"{prefix}_department"
     centers = (ALL_CENTERS, *hierarchy.centers)
@@ -54,3 +57,32 @@ def organisation_filters(
     st.caption(hierarchy.note)
     selected = available if department == ALL_DEPARTMENTS else (department,)
     return OrganisationScope(center, department, selected)
+
+
+def student_organisation_filters(
+    hierarchy: DepartmentHierarchy, *, prefix: str
+) -> tuple[str, tuple[str, ...]]:
+    """Centro e seleção múltipla de departamentos nas análises de Alunos."""
+    center_key = f"{prefix}_center"
+    department_key = f"{prefix}_departments"
+    scope_key = f"{prefix}_center_scope"
+    centers = (ALL_CENTERS, *hierarchy.centers)
+    if st.session_state.get(center_key, ALL_CENTERS) not in centers:
+        st.session_state[center_key] = ALL_CENTERS
+    first, second = st.columns(2)
+    with first:
+        center = st.selectbox(
+            "Centro", centers, key=center_key, help="Restringe a lista de departamentos."
+        )
+    available = hierarchy.departments_for(center)
+    if st.session_state.get(scope_key) != center:
+        st.session_state.pop(department_key, None)
+        st.session_state[scope_key] = center
+    with second:
+        departments = st.multiselect(
+            "Departamentos",
+            available,
+            default=None if department_key in st.session_state else available,
+            key=department_key,
+        )
+    return center, tuple(departments)

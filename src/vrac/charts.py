@@ -325,9 +325,9 @@ def _panel(
     labels = [str(table.rows[i][xi]) for i in rows]
     count = len(labels)
     series = specification.series
-    stacked = specification.kind == "stacked_bar"
-    bars_kind = specification.kind in {"bar", "grouped_bar", "stacked_bar"}
+    stacked = specification.kind in {"stacked_bar", "stacked_column"}
     grouped = specification.kind == "grouped_bar"
+    bars_kind = grouped or stacked or specification.kind == "bar"
     # Mesma escala em todos os painéis: o leitor compara partes sem reler o eixo.
     if stacked:
         columns = [_series_values(table, name) for name in series]
@@ -348,7 +348,7 @@ def _panel(
         if time is not None:
             title += f" · {time[rows[0]][0]} a {time[rows[-1]][0]}"
         title += f" (parte {part[0] + 1} de {part[1]})"
-    palette = list(branding.series)
+    palette = branding.chart_palette(specification.color_tokens)
     if horizontal:
         _horizontal_bars(
             axis,
@@ -468,7 +468,7 @@ def _panel(
                     color=colors["black"] if single else color,
                     weight="normal" if single else "bold",
                 )
-    if stacked and total_bars <= 24:
+    if stacked and specification.total_column is None and total_bars <= 24:
         # Total da pilha no topo; segmentos ficam na tabela e na legenda.
         for position, total in enumerate(bottom):
             if total > 0:
@@ -491,8 +491,8 @@ def _panel(
             labels if many or not long_labels else [_wrap(label) for label in labels],
             rotation=45 if many and long_labels else 0,
             ha="right" if many and long_labels else "center",
-            # Curvas com várias séries e muitos semestres: rótulos do eixo sem encostar.
-            fontsize=9 if count > 16 and not bars_kind and not single else 11,
+            # Séries longas: manter os rótulos do eixo sem encostar.
+            fontsize=9 if count > 16 and (stacked or not bars_kind and not single) else 11,
         )
     if bars_kind and count < 4:
         # Poucas categorias: margem lateral para a barra não ocupar o gráfico inteiro.

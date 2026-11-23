@@ -43,6 +43,7 @@ TITLES = {
 # Nomes visíveis e pastas dos arquivos exportados; os códigos R0x ficam só no código.
 ANALYSIS_NAMES = {"R01": "Análise Geral dos professores", **{str(k): v for k, v in TITLES.items()}}
 SCHOLARSHIPS_KIND = "bolsas-correntes"
+PAYMENTS_KIND = "pagantes-bolsistas"
 EXPORT_FOLDERS = {
     "R01": "1-analise-geral-professores",
     "R02": "2-comparacao-grupos",
@@ -51,6 +52,7 @@ EXPORT_FOLDERS = {
     "R05": "5-gratificacoes-funcoes",
     "R06": "6-analise-geral-alunos",
     SCHOLARSHIPS_KIND: "analise-corrente-bolsas",
+    PAYMENTS_KIND: "analise-pagantes-bolsistas",
 }
 
 
@@ -134,6 +136,8 @@ class ChartSpec:
     x: str
     series: tuple[str, ...]
     kind: str = "line"
+    color_tokens: tuple[str, ...] = ()
+    total_column: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
