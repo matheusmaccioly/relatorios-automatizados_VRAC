@@ -17,14 +17,29 @@ if "%~1"=="--memory" (
 ) else if "%~1"=="--supabase" (
     set "VRAC_DEMO_SOURCE=supabase"
 ) else if not "%~1"=="" (
-    echo Argumento invalido. Use run-demo.cmd [--supabase ou --memory ou --postgres [porta]].
+    echo Argumento invalido. Use run-demo.cmd [origem [porta [CSV de bolsas]]].
     exit /b 1
 )
 set "VRAC_PORT=8501"
 if not "%~2"=="" set "VRAC_PORT=%~2"
-if not "%~3"=="" (
-    echo Argumento invalido. Use run-demo.cmd [--supabase ou --memory ou --postgres [porta]].
+if not "%~4"=="" (
+    echo Argumento invalido. Use run-demo.cmd [origem [porta [CSV de bolsas]]].
     exit /b 1
+)
+if not "%~3"=="" (
+    if not "%VRAC_DEMO_SOURCE%"=="supabase" (
+        echo Bolsas exige a origem --supabase.
+        exit /b 1
+    )
+    if /I not "%~x3"==".csv" (
+        echo Informe o CSV local de bolsas.
+        exit /b 1
+    )
+    if not exist "%~f3" (
+        echo CSV local de bolsas nao encontrado.
+        exit /b 1
+    )
+    set "VRAC_BOLSAS_CSV=%~f3"
 )
 for /f "delims=0123456789" %%A in ("%VRAC_PORT%") do (
     echo Porta invalida. Use um numero entre 1024 e 65535.
@@ -47,7 +62,7 @@ if not exist "%VRAC_PYTHON%" (
     echo Ambiente ausente. Siga a instalacao descrita no README.md.
     exit /b 1
 )
-echo POC LOCAL: escolha a origem na tela. Supabase exige conta e departamentos autorizados.
+echo POC LOCAL: Supabase exige conta e departamentos autorizados.
 "%VRAC_PYTHON%" -m streamlit run app.py --server.address 127.0.0.1 --server.port %VRAC_PORT% --server.headless true --server.fileWatcherType none --browser.gatherUsageStats false
 if errorlevel 1 exit /b 1
 exit /b 0

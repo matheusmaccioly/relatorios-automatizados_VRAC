@@ -5,6 +5,7 @@ import json
 import math
 from dataclasses import asdict, replace
 from datetime import UTC, datetime
+from pathlib import Path
 from uuid import uuid4
 
 import pandas as pd
@@ -63,7 +64,10 @@ from vrac.navigation import (
     FACULTY,
     FACULTY_PICKER,
     PANORAMA,
+    SCHOLARSHIPS,
+    SCHOLARSHIPS_PREFIX,
     STUDENTS,
+    STUDENTS_PICKER,
     VIEW_KEY,
     Area,
     area_of,
@@ -72,6 +76,8 @@ from vrac.navigation import (
 from vrac.organisation_ui import OrganisationScope, organisation_filters
 from vrac.provenance import INSTITUTIONAL_SOURCE, nature
 from vrac.settings import ConfigurationError, DataMode, DemoSource, Settings, load_settings
+from vrac.student_scholarships_ui import clear as clear_scholarships
+from vrac.student_scholarships_ui import configured_csv
 from vrac.ui_kit import (
     data_table,
     download_button,
@@ -88,7 +94,11 @@ VIEW_HOME = "Início"
 VIEWS = (VIEW_HOME, *(area.tab for area in AREAS))
 RECORDS_TITLE = "Conferir dados sintéticos"
 # Prefixo das chaves de cada tela; o panorama tem formulário próprio.
-PREFIXES = {PANORAMA: "overview", **dict.fromkeys((*COMPLETE_CODES[:-1], ALL_FACULTY), "suite")}
+PREFIXES = {
+    PANORAMA: "overview",
+    SCHOLARSHIPS.code: SCHOLARSHIPS_PREFIX,
+    **dict.fromkeys((*COMPLETE_CODES[:-1], ALL_FACULTY), "suite"),
+}
 STUDENTS_PREFIX = "alunos"
 
 FACULTY_COLUMNS = {
@@ -139,7 +149,7 @@ def _header(branding: Branding) -> None:
     marks = branding.tokens["marks"]
     with st.container(key="vrac-header"):
         st.html(
-            '<div class="vrac-marca" data-vrac-release="0.1.10">'
+            '<div class="vrac-marca" data-vrac-release="0.1.11">'
             f'<img src="{branding.logo_url}" alt="{marks["logo_alt"]}" '
             f'width="{marks["display_width"]}"><span class="sep" aria-hidden="true"></span>'
             '<span class="nome">Análises acadêmicas'
@@ -160,6 +170,7 @@ def _clear_all_results() -> None:
     from vrac.student_general_ui import clear as clear_students
 
     clear_students()
+    clear_scholarships()
     for key in ("demo_data", "demo_filters"):
         st.session_state.pop(key, None)
     _clear_overview()
@@ -184,6 +195,8 @@ def _open_analysis(code: str, department: str | None = None, *, run: bool = Fals
     st.session_state[VIEW_KEY] = area.tab
     if area is FACULTY:
         st.session_state[FACULTY_PICKER] = code
+    elif area is STUDENTS:
+        st.session_state[STUDENTS_PICKER] = code
     prefix = PREFIXES.get(code, STUDENTS_PREFIX)
     if department is not None:
         st.session_state[f"{prefix}_center"] = ALL_CENTERS
@@ -210,7 +223,8 @@ def _go_home() -> None:
 
 def _analysis_label(code: str) -> str:
     area = area_of(code)
-    return f"{area.title} · {area.analysis(code).name}"
+    analysis = SCHOLARSHIPS if code == SCHOLARSHIPS.code else area.analysis(code)
+    return f"{area.title} · {analysis.name}"
 
 
 def _home_scope(hierarchy, department: str) -> OrganisationScope:
@@ -220,8 +234,14 @@ def _home_scope(hierarchy, department: str) -> OrganisationScope:
     return OrganisationScope(ALL_CENTERS, department, (department,))
 
 
-def _home(settings: Settings, branding: Branding) -> None:
+def _home(settings: Settings, branding: Branding, *, scholarships: bool) -> None:
     """Porta de entrada: atalho que já calcula e áreas que levam a cada análise."""
+    areas = tuple(
+        replace(area, analyses=(*area.analyses, SCHOLARSHIPS))
+        if scholarships and area is STUDENTS
+        else area
+        for area in AREAS
+    )
     with st.container(key="vrac-home-hero"):
         text, start = st.columns([1.3, 1], gap="large")
         with text:
@@ -239,9 +259,12 @@ def _home(settings: Settings, branding: Branding) -> None:
             except DemoDataError as error:
                 st.error(str(error))
             else:
+                codes = [item.code for area in areas for item in area.analyses]
+                if st.session_state.get("home_analysis", codes[0]) not in codes:
+                    st.session_state.pop("home_analysis", None)
                 st.selectbox(
                     "Análise",
-                    [item.code for area in AREAS for item in area.analyses],
+                    codes,
                     format_func=_analysis_label,
                     key="home_analysis",
                 )
@@ -277,7 +300,7 @@ def _home(settings: Settings, branding: Branding) -> None:
         "<p>Cada área reúne as análises de um mesmo tema. Clique em uma para abri-la.</p></div>"
     )
     with st.container(key="vrac-home-areas"):
-        for column, area in zip(st.columns(len(AREAS), gap="medium"), AREAS, strict=True):
+        for column, area in zip(st.columns(len(areas), gap="medium"), areas, strict=True):
             with column, st.container(key=f"vrac-area-{area.key}"):
                 count = len(area.analyses)
                 seal = f"{count} {'análise' if count == 1 else 'análises'}" if count else "Em breve"
@@ -354,10 +377,32 @@ def _faculty_area(
 
 
 def _students_area(
-    settings: Settings, branding: Branding, options: DemoOptions, *, active: bool
+    settings: Settings,
+    branding: Branding,
+    options: DemoOptions,
+    *,
+    active: bool,
+    scholarship_csv: Path | None = None,
 ) -> None:
     _area_intro(STUDENTS)
     if settings.data_mode == DataMode.PSEUDONYMIZED:
+        names = {item.code: item.name for item in (*STUDENTS.analyses, SCHOLARSHIPS)}
+        if st.session_state.get(STUDENTS_PICKER) not in names:
+            st.session_state[STUDENTS_PICKER] = "R06"
+        code = st.segmented_control(
+            "Escolha a análise",
+            tuple(names),
+            format_func=names.__getitem__,
+            key=STUDENTS_PICKER,
+            required=True,
+        )
+        if code == SCHOLARSHIPS.code:
+            from vrac.student_scholarships_ui import render as render_scholarships
+
+            _question(SCHOLARSHIPS.question, SCHOLARSHIPS.description)
+            render_scholarships(scholarship_csv, branding, active=active)
+            return
+
         from vrac.student_general_ui import DESCRIPTION, QUESTION, render
 
         _question(QUESTION, DESCRIPTION)
@@ -440,6 +485,10 @@ def _authorized_content(settings: Settings, branding: Branding, notice) -> None:
         st.error(str(error))
         st.stop()
     notice.warning(nature(options.source))
+    scholarship_csv = configured_csv(settings)
+    scholarships = settings.data_mode == DataMode.PSEUDONYMIZED
+    if not scholarships:
+        clear_scholarships()
 
     # Todas as abas são executadas para preservar os filtros ao navegar entre elas;
     # a base de cada área só é lida enquanto a sua aba está aberta.
@@ -447,11 +496,17 @@ def _authorized_content(settings: Settings, branding: Branding, notice) -> None:
         VIEWS, key=VIEW_KEY, on_change="rerun"
     )
     with home_tab:
-        _home(settings, branding)
+        _home(settings, branding, scholarships=scholarships)
     with faculty_tab:
         _faculty_area(settings, branding, options, active=bool(faculty_tab.open))
     with students_tab:
-        _students_area(settings, branding, options, active=bool(students_tab.open))
+        _students_area(
+            settings,
+            branding,
+            options,
+            active=bool(students_tab.open),
+            scholarship_csv=scholarship_csv,
+        )
     soon = [area for area in AREAS if not area.available]
     for tab, area in zip(soon_tabs, soon, strict=True):
         with tab:

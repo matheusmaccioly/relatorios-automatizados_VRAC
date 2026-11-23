@@ -60,7 +60,7 @@ analítica ou visual.
 A configuração compartilhada usa `server.fileWatcherType=auto`, para observar
 mudanças nos módulos importados. Os atalhos locais podem continuar desativando
 essa observação por argumento de linha de comando. A versão do pacote nesta
-entrega é `0.1.10`, consistente em `pyproject.toml` e `uv.lock`.
+entrega é `0.1.11`, consistente em `pyproject.toml` e `uv.lock`.
 
 A [documentação de configuração do Streamlit](https://docs.streamlit.io/develop/api-reference/configuration/config.toml)
 explica que `none` desativa a observação de arquivos. A mudança no arquivo de
@@ -68,6 +68,20 @@ dependências aciona a resolução do ambiente conforme a
 [documentação do Community Cloud](https://docs.streamlit.io/deploy/streamlit-community-cloud/manage-your-app/upgrade-streamlit).
 Conferir o resultado no navegador; um push aceito sozinho não comprova atualização
 do aplicativo em execução.
+
+## Análise Corrente de Bolsas — versão 0.1.11
+
+Depois do login institucional, abra **Alunos → Análise Corrente de Bolsas**.
+Os filtros, cartões e downloads seguem o padrão da Análise Geral. O total por
+grupo, tipo, faixa, curso e forma de ingresso conta movimentos. Os indicadores
+de população e bolsistas contam matrículas distintas. Mês, setor e tipo afetam
+o numerador, enquanto os filtros acadêmicos definem a população do denominador.
+As competências ausentes aparecem como sem cobertura.
+
+O Streamlit consulta a função `vrac_bolsas_correntes` via Supabase com os acessos
+de alunos. Os dados de cálculo ficam em esquema privado. A função fornece apenas
+opções nos departamentos autorizados e resultados agregados, inclusive nos
+arquivos. A carga administrativa é independente da publicação do código.
 
 ## Análise Geral de alunos — versão 0.1.2
 
@@ -79,7 +93,7 @@ a identificação JUR ainda requer conferência e não foi convertida em outra s
 
 A publicação não amplia permissões nem recarrega o lote. Validar com Matheus e
 Talita a consulta autenticada, os filtros e as exportações no ambiente web.
-O cabeçalho contém o atributo técnico `data-vrac-release="0.1.10"` para conferir
+O cabeçalho contém o atributo técnico `data-vrac-release="0.1.11"` para conferir
 a versão efetivamente renderizada, sem exibir informações internas.
 
 ## Centros e departamentos nas análises institucionais

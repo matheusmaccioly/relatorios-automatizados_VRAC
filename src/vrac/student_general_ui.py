@@ -10,6 +10,8 @@ from datetime import UTC, datetime
 import streamlit as st
 
 from vrac.academic_ui import _render_result, export_box
+from vrac.analyses.academic import CalculatedAnalysis
+from vrac.analyses.academic import dimension_label as label
 from vrac.analyses.academic_export import report_zip
 from vrac.branding import Branding
 from vrac.db.institutional_students import (
@@ -65,14 +67,6 @@ def _reset_filters() -> None:
     _discard()
     for field in (*FILTERS, "start", "end"):
         st.session_state.pop(PREFIX + field, None)
-
-
-def label(value: str | None) -> str:
-    if value is None:
-        return "Não informado (nulo)"
-    if value == "":
-        return "Em branco (texto vazio)"
-    return value.strip() or "Texto com espaços"
 
 
 def render(branding: Branding, *, active: bool) -> None:
@@ -243,21 +237,42 @@ def _render(branding: Branding) -> None:
                 "e liberar os arquivos deste recorte."
             )
         return
-    _results(result, context, branding, run=run or autorun)
+    render_results(
+        result,
+        context,
+        branding,
+        st.session_state[PREFIX + "generated"],
+        panel="vrac-panel-alunos-geral-results",
+        prefix=SHARED,
+        recorte=(
+            f"{context['Departamentos']} · {context['Semestre inicial']} "
+            f"a {context['Semestre final']}"
+        ),
+        run=run or autorun,
+    )
 
 
-def _results(result, context: dict[str, str], branding: Branding, *, run: bool) -> None:
-    generated_at = st.session_state[PREFIX + "generated"]
+def render_results(
+    result: CalculatedAnalysis,
+    context: dict[str, str],
+    branding: Branding,
+    generated_at: datetime,
+    *,
+    panel: str,
+    prefix: str,
+    recorte: str,
+    run: bool,
+) -> None:
+    """Painel e exportação dos resultados agregados de alunos."""
     export_context = context | {
         "Origem": result.source,
         "Lote": result.version,
         "Cálculo (UTC)": generated_at.isoformat(),
     }
-    with st.container(key="vrac-panel-alunos-geral-results"):
+    with st.container(key=panel):
         st.subheader("Resultados calculados")
         st.caption(
-            f"Recorte: {context['Departamentos']} · {context['Semestre inicial']} a "
-            f"{context['Semestre final']}. Os resultados abaixo correspondem ao último "
+            f"Recorte: {recorte}. Os resultados abaixo correspondem ao último "
             "cálculo com estes filtros."
         )
         used_filters(
@@ -269,7 +284,7 @@ def _results(result, context: dict[str, str], branding: Branding, *, run: bool) 
         if result.status == "Sem eventos no recorte":
             st.info("Nenhum evento encontrado. Isso não comprova uma população igual a zero.")
         images = _render_result(
-            result, branding, generated_at, prefix=SHARED, export_context=export_context
+            result, branding, generated_at, prefix=prefix, export_context=export_context
         )
 
     def package(include: tuple[str, ...] | None = None) -> bytes:
@@ -284,7 +299,7 @@ def _results(result, context: dict[str, str], branding: Branding, *, run: bool) 
 
     export_box(
         export_slot,
-        prefix=SHARED,
+        prefix=prefix,
         available=(str(result.kind),),
         package=package,
         branding=branding,
@@ -292,4 +307,4 @@ def _results(result, context: dict[str, str], branding: Branding, *, run: bool) 
         pdf=False,
     )
     if run:
-        scroll_to("vrac-panel-alunos-geral-results")
+        scroll_to(panel)

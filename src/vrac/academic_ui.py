@@ -15,6 +15,7 @@ from vrac.analyses.academic import (
     DEFAULT_STATUS,
     OVERVIEW_FOLDER,
     QP_CADRE,
+    SCHOLARSHIPS_KIND,
     TITLES,
     AnalysisFilters,
     AnalysisKind,
@@ -537,7 +538,9 @@ def _visible_charts(result: CalculatedAnalysis) -> list[tuple[int, ChartSpec]]:
 
 
 def _full_width(result: CalculatedAnalysis, specification: ChartSpec) -> bool:
-    if specification.table == "monthly_history":
+    if specification.table == "monthly_history" or (
+        result.kind == SCHOLARSHIPS_KIND and specification.table == "ingresso"
+    ):
         return True
     table = next(t for t in result.tables if t.key == specification.table)
     return specification.kind == "line" and len(specification.series) > 1 and len(table.rows) > 12
@@ -564,7 +567,13 @@ def _chart_card(
         with card_header(
             specification.title, f"Unidade: {unit}", key=f"{prefix}-{result.kind}-{index}"
         ):
-            if specification.kind == "stacked_bar":
+            if result.kind == SCHOLARSHIPS_KIND:
+                info_button(
+                    (table.note,) if table.note else (),
+                    key=f"{prefix}-{result.kind}-{index}",
+                    title="Como ler este gráfico",
+                )
+            elif specification.kind == "stacked_bar":
                 info_button(
                     (
                         "As barras empilham presenças por quadro, com possível sobreposição.",

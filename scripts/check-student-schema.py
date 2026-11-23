@@ -92,6 +92,7 @@ def main() -> int:
     bootstrap = """
 CREATE ROLE anon;
 CREATE ROLE authenticated;
+CREATE ROLE service_role;
 CREATE SCHEMA auth;
 CREATE SCHEMA vrac_app;
 CREATE TABLE auth.users(id uuid PRIMARY KEY,aud text,role text,email text);
@@ -167,6 +168,10 @@ END $$;
             load_fixture,
             chunk,
             verify_chunk,
+            (ROOT / "supabase/migrations/20261123150000_vrac_bolsas_correntes.sql").read_text(
+                encoding="utf-8"
+            ),
+            (ROOT / "supabase/tests/bolsas_authorization.sql").read_text(encoding="utf-8"),
         )
     )
     ctl = str(args.postgres_bin / ("pg_ctl" + suffix))

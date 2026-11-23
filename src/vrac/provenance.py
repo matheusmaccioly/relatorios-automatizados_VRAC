@@ -1,10 +1,11 @@
 """Identificação única da origem nas telas e nos arquivos."""
 
 INSTITUTIONAL_SOURCE = "Supabase · origem institucional pseudonimizada"
+LOCAL_SCHOLARSHIPS_SOURCE = "Extrato local de bolsas · origem institucional pseudonimizada"
 
 
 def is_institutional(source: str) -> bool:
-    return source == INSTITUTIONAL_SOURCE
+    return source in {INSTITUTIONAL_SOURCE, LOCAL_SCHOLARSHIPS_SOURCE}
 
 
 def nature(source: str) -> str:

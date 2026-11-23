@@ -42,6 +42,7 @@ TITLES = {
 }
 # Nomes visíveis e pastas dos arquivos exportados; os códigos R0x ficam só no código.
 ANALYSIS_NAMES = {"R01": "Análise Geral dos professores", **{str(k): v for k, v in TITLES.items()}}
+SCHOLARSHIPS_KIND = "bolsas-correntes"
 EXPORT_FOLDERS = {
     "R01": "1-analise-geral-professores",
     "R02": "2-comparacao-grupos",
@@ -49,6 +50,7 @@ EXPORT_FOLDERS = {
     "R04": "4-carga-horaria",
     "R05": "5-gratificacoes-funcoes",
     "R06": "6-analise-geral-alunos",
+    SCHOLARSHIPS_KIND: "analise-corrente-bolsas",
 }
 
 
@@ -136,7 +138,7 @@ class ChartSpec:
 
 @dataclass(frozen=True, slots=True)
 class CalculatedAnalysis:
-    kind: AnalysisKind
+    kind: str
     title: str
     status: str
     department: str
@@ -170,6 +172,14 @@ def period_code(value: str) -> int:
 
 def period_label(code: int) -> str:
     return f"{code // 10}.{code % 10}"
+
+
+def dimension_label(value: str | None) -> str:
+    if value is None:
+        return "Não informado (nulo)"
+    if value == "":
+        return "Em branco (texto vazio)"
+    return value.strip() or "Texto com espaços"
 
 
 def faculty_period(reference: date) -> int:
