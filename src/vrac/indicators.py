@@ -21,6 +21,8 @@ INDICATORS: dict[str, tuple[str, str]] = {
     "Resultados distintos": ("≠", "neutral"),
 }
 _RANK = {name: position for position, name in enumerate(INDICATORS)}
+# Fundo de cada tom na tela e no PDF, sempre por token; "normal" fica sem destaque.
+TONE_TOKENS = {"attention": "yellow_soft", "strong": "yellow", "neutral": "surface_hover"}
 
 
 def indicator_label(value: str) -> str:

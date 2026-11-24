@@ -4,19 +4,24 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass
 from typing import NamedTuple
 
-from vrac.analyses.academic import DISCIPLINE_HOURS, ResultTable, Scalar
+from vrac.analyses.academic import ResultTable, Scalar
 from vrac.analyses.faculty_overview import NOT_INFORMED
 
 DISCIPLINE_COLUMNS = (
     "Disciplina",
     "Turma",
     "Nível",
-    DISCIPLINE_HOURS,
+    "Créditos",
     "CH Real na disciplina",
     "Vagas ocupadas",
 )
-DISCIPLINE_HOURS_NOTE = (
-    "Na coluna Carga horária da disciplina, Ausente indica valor em branco na fonte."
+TEACHER_COLUMNS = (
+    "Nome fictício",
+    "Categoria Funcional",
+    "Indicador de CH",
+    "Horas Reais",
+    "CH Contratada",
+    "Cobertura",
 )
 NO_DISCIPLINES = "Sem disciplinas registradas para este professor no recorte."
 
@@ -31,7 +36,7 @@ class DisciplineDetail(NamedTuple):
     discipline: Scalar
     classroom: Scalar
     level: Scalar
-    discipline_hours: Scalar
+    credits: Scalar
     real_hours: Scalar
     vacancies: Scalar
 
@@ -68,23 +73,16 @@ def workload_details(
             "Nome Disciplina",
             "Turma",
             "Nível",
+            "Créditos",
             "CH na Disciplina",
             "Vagas OC",
         )
         indices = [allocations.columns.index(field) for field in fields]
-        hours_column = (
-            allocations.columns.index(DISCIPLINE_HOURS)
-            if DISCIPLINE_HOURS in allocations.columns
-            else None
-        )
         for row in allocations.rows:
-            code, name, classroom, level, hours, occupied = (row[i] for i in indices)
+            code, name, classroom, level, credits, hours, occupied = (row[i] for i in indices)
             discipline = " · ".join(str(value) for value in (code, name) if value)
-            discipline_hours = row[hours_column] if hours_column is not None else None
             by_teacher[row[0]].append(
-                DisciplineDetail(
-                    discipline or None, classroom, level, discipline_hours, hours, occupied
-                )
+                DisciplineDetail(discipline or None, classroom, level, credits, hours, occupied)
             )
 
     aliases = Counter((row[1], row[2]) for row in workload.rows)

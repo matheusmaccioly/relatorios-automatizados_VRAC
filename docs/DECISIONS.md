@@ -4,6 +4,15 @@ Registro iniciado em 26/10/2026. “Adotada para a fundação” descreve uma de
 
 ## Decisões
 
+**D-040 — Créditos no lugar da coluna sem fonte, Matheus, 24/11/2026:**
+O modelo semântico importa `dbo.V_PLANEJAMENTO` inteira e não traz um campo de carga
+horária total da disciplina. As medidas por turma da view são
+`CH_REAL_PROFESSOR_DISCIPLINA`, `NO_CREDITOS`, `HORAS_DISTANCIA` e `HORAS_EXTENSÃO`.
+Matheus decidiu mostrar **Créditos** (`NO_CREDITOS`, já presente no lote) ao lado da
+**CH Real na disciplina**, sem converter créditos em horas. A coluna **Carga horária
+da disciplina**, que nunca teve fonte, saiu da tela, do PDF e do CSV de turmas.
+Uma conversão de créditos em horas depende de regra institucional confirmada.
+
 **D-039 — download em um clique, origem fixa e avisos no ícone ⓘ, Matheus, 11/11/2026:**
 Matheus pediu cinco melhorias de UX. Decidido: (1) **Gerar relatório completo (R01–R06)**
 no Início baixa o PDF direto, sem trocar de aba: calcula as seis análises do departamento

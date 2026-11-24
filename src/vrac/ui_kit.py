@@ -12,7 +12,7 @@ import pandas as pd
 import streamlit as st
 
 from vrac.branding import load_branding
-from vrac.indicators import ABSENT, INDICATORS, indicator_label
+from vrac.indicators import ABSENT, INDICATORS, TONE_TOKENS, indicator_label
 from vrac.settings import DemoSource, load_settings
 
 ARTIFACT_CACHE = "vrac_artifact_cache"
@@ -86,7 +86,6 @@ FIRST_COLUMNS = (
     "Horas Reais (Semestre Atual)",
     "CH Contratada",
 )
-TONE_TOKENS = {"attention": "yellow_soft", "strong": "yellow", "neutral": "surface_hover"}
 
 
 def info_button(notes: Collection[str], *, key: str, title: str = "Regras e limitações") -> None:

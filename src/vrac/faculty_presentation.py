@@ -14,7 +14,6 @@ from vrac.analyses.export import DETAIL_COLUMNS, _write
 from vrac.analyses.faculty_overview import UNIT_LABEL, FacultyOverview
 from vrac.analyses.workload_detail import (
     DISCIPLINE_COLUMNS,
-    DISCIPLINE_HOURS_NOTE,
     NO_DISCIPLINES,
     WorkloadDetail,
     workload_details,
@@ -408,7 +407,6 @@ def render_workload_table(workload: ResultTable, allocations: ResultTable | None
         )
     )
     child_head = headers((DISCIPLINE_COLUMNS[0], *DISCIPLINE_COLUMNS[2:]))
-    missing_hours = False
     indicator_styles = _indicator_styles()
     for cadre, teachers in sorted(groups.items()):
         html.append(f'<h4>Quadro {escape(cadre)}</h4><table class="vrac-workload-teachers">')
@@ -443,13 +441,12 @@ def render_workload_table(workload: ResultTable, allocations: ResultTable | None
                     )
                 )
                 for discipline in teacher.disciplines:
-                    missing_hours |= discipline.discipline_hours is None
                     html.extend(
                         (
                             "<tr>",
                             cell(discipline.label_with_classroom),
                             cell(discipline.level),
-                            cell(discipline.discipline_hours, numeric=True),
+                            cell(discipline.credits, numeric=True),
                             cell(discipline.real_hours, numeric=True),
                             cell(discipline.vacancies, numeric=True),
                             "</tr>",
@@ -461,14 +458,12 @@ def render_workload_table(workload: ResultTable, allocations: ResultTable | None
             html.append("</td></tr></tbody>")
         html.append("</table>")
     st.html("".join((*html, "</div>")))
-    if missing_hours:
-        st.caption(DISCIPLINE_HOURS_NOTE)
-        st.caption(
-            "Horas Reais: soma da fonte dedicada no maior semestre "
-            "de cada matrícula, indicado na tabela; não são reconstruídas pelas disciplinas. "
-            "CH contratada corresponde à carga semanal do cadastro. "
-            "A unidade institucional das Horas Reais permanece não confirmada. "
-            "Zero é um valor informado; ausente pode indicar nulo na fonte, falta de registro "
-            "ou fonte indisponível, conforme Estado das Horas Reais. "
-            "O resultado reproduz a regra documentada e não avalia produtividade."
-        )
+    st.caption(
+        "Horas Reais: soma da fonte dedicada no maior semestre "
+        "de cada matrícula, indicado na tabela; não são reconstruídas pelas disciplinas. "
+        "CH contratada corresponde à carga semanal do cadastro. "
+        "A unidade institucional das Horas Reais permanece não confirmada. "
+        "Zero é um valor informado; ausente pode indicar nulo na fonte, falta de registro "
+        "ou fonte indisponível, conforme Estado das Horas Reais. "
+        "O resultado reproduz a regra documentada e não avalia produtividade."
+    )

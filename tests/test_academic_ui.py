@@ -72,7 +72,8 @@ def test_workload_period_invalidates_results_and_downloads() -> None:
     )
     assert 'class="vrac-workload-indent"' in row
     assert escape(teacher.disciplines[0].label_with_classroom) in row
-    assert "Carga horária da disciplina" in row and "CH Real na disciplina" in row
+    assert "Créditos" in row and "CH Real na disciplina" in row
+    assert "Carga horária da disciplina" not in shown
     app.selectbox(key="suite_workload_period").select("2026.1").run()
     assert "suite_results" not in app.session_state and not result_downloads(app)
     assert not any('class="vrac-workload"' in item.proto.body for item in app.get("html"))

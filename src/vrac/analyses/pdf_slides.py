@@ -23,13 +23,15 @@ from vrac.analyses.academic_export import FILTER_LABELS
 from vrac.analyses.student_payments import LEVEL_SCOPE
 from vrac.analyses.workload_detail import (
     DISCIPLINE_COLUMNS,
-    DISCIPLINE_HOURS_NOTE,
     NO_DISCIPLINES,
+    TEACHER_COLUMNS,
+    WorkloadDetail,
     workload_details,
     workload_value,
 )
 from vrac.branding import Branding
 from vrac.charts import PANELS_KEY
+from vrac.indicators import INDICATORS, TONE_TOKENS
 from vrac.provenance import PAYMENTS_SOURCES
 
 
@@ -176,108 +178,134 @@ def render_slides(
         for teacher in workload_details(workload, tables.get("allocation_detail")):
             by_cadre[teacher.cadre].append(teacher)
         semester = result["filters"]["workload_period"]
-        width = 888
-        bottom = 47
+        # Mesma leitura da tabela da tela: cabeçalho amarelo, professor em colunas e
+        # turmas recuadas com cabeçalho neutro. Cores e fontes vêm só dos tokens.
+        width, indent, bottom = 888, 24, 47
+        teacher_widths = (270, 160, 178, 86, 100, 94)
+        discipline_widths = (indent, 420, 62, 58, 80, 135, 109)
         body = ParagraphStyle("discipline", fontName=f"{family}-400", fontSize=11, leading=14)
         header = ParagraphStyle("heading", parent=body, fontName=f"{family}-700")
-        heading = ParagraphStyle("teacher", parent=header, fontSize=14, leading=18)
         number = ParagraphStyle("amount", parent=body, alignment=TA_RIGHT)
         number_heading = ParagraphStyle("amount-heading", parent=header, alignment=TA_RIGHT)
+        soft = ParagraphStyle("soft", parent=body, textColor=color("ink_soft"))
+        padding = [
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("LEFTPADDING", (0, 0), (-1, -1), 8),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+            ("TOPPADDING", (0, 0), (-1, -1), 5),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+        ]
+        tones = {
+            name: palette[TONE_TOKENS[tone]]
+            for name, (_, tone) in INDICATORS.items()
+            if tone in TONE_TOKENS
+        }
 
         def cell(value: Scalar, style: ParagraphStyle = body) -> Paragraph:
             return Paragraph(escape(workload_value(value)), style)
 
+        def draw(block: Table, y: float) -> float:
+            _, height = block.wrap(width, 20000)
+            block.drawOn(canvas, 36, y - height)
+            return y - height
+
+        def teacher_row(teacher: WorkloadDetail) -> Table:
+            name = Paragraph(
+                f'<font name="{family}-700" size="12">{escape(teacher.name)}</font><br/>'
+                f'<font size="9" color="{palette["ink_soft"]}">{escape(teacher.department)}'
+                "</font>",
+                body,
+            )
+            style = [
+                *padding,
+                ("BACKGROUND", (0, 0), (-1, -1), color("white")),
+                ("LINEABOVE", (0, 0), (-1, 0), 0.6, color("line")),
+            ]
+            tone = (
+                palette[TONE_TOKENS["neutral"]]
+                if teacher.indicator is None
+                else tones.get(str(teacher.indicator))
+            )
+            if tone:
+                style.append(("BACKGROUND", (2, 0), (2, 0), HexColor(tone)))
+            return Table(
+                [
+                    [
+                        name,
+                        cell(teacher.category),
+                        cell(teacher.indicator),
+                        cell(teacher.real_hours, number),
+                        cell(teacher.contracted_hours, number),
+                        cell(teacher.coverage),
+                    ]
+                ],
+                colWidths=teacher_widths,
+                style=style,
+            )
+
+        def discipline_table(teacher: WorkloadDetail) -> Table:
+            style = [*padding, ("BACKGROUND", (0, 0), (-1, -1), color("white"))]
+            if not teacher.disciplines:
+                style.append(("SPAN", (1, 0), (-1, 0)))
+                blanks = [""] * (len(DISCIPLINE_COLUMNS) - 1)
+                return Table(
+                    [["", cell(NO_DISCIPLINES, soft), *blanks]],
+                    colWidths=discipline_widths,
+                    style=style,
+                )
+            rows = [
+                ["", *(cell(v, header if i < 3 else number_heading) for i, v in enumerate(values))]
+                for values in (DISCIPLINE_COLUMNS,)
+            ]
+            rows.extend(
+                ["", *(cell(v, body if i < 3 else number) for i, v in enumerate(discipline))]
+                for discipline in teacher.disciplines
+            )
+            style.extend(
+                [
+                    ("BACKGROUND", (1, 0), (-1, 0), color("surface_hover")),
+                    ("LINEBELOW", (1, 0), (-1, -1), 0.4, color("line")),
+                ]
+            )
+            return Table(rows, colWidths=discipline_widths, style=style, repeatRows=1)
+
         def new_sheet(cadre: str, *, continued: bool = False) -> float:
             caption = "Disciplinas por professor" + (" · continuação" if continued else "")
             page("Anexo · Carga horária", caption)
-            y = para(f"{cadre} · Semestre {semester}", 36, 435, width, 13, True)
-            if any(
-                discipline.discipline_hours is None
-                for teacher in by_cadre[cadre]
-                for discipline in teacher.disciplines
-            ):
-                y = para(DISCIPLINE_HOURS_NOTE, 36, y - 4, width, 10, ink="ink_soft")
-            return y - 12
+            y = para(f"Quadro {cadre} · Semestre {semester}", 36, 435, width, 13, True)
+            labels = [
+                cell(label, number_heading if i in (3, 4) else header)
+                for i, label in enumerate(TEACHER_COLUMNS)
+            ]
+            style = [*padding, ("BACKGROUND", (0, 0), (-1, -1), color("yellow"))]
+            return draw(Table([labels], colWidths=teacher_widths, style=style), y - 10)
 
         for index, (cadre, teachers) in enumerate(by_cadre.items()):
             y = new_sheet(cadre)
+            fresh = True
             if index == 0:
                 canvas.bookmarkPage("workload-detail")
                 canvas.addOutlineEntry("Disciplinas por professor", "workload-detail")
             for teacher in teachers:
-                values = (
-                    ("Categoria", teacher.category),
-                    ("Indicador de CH", teacher.indicator),
-                    ("Horas Reais no semestre", teacher.real_hours),
-                    ("CH Contratada", teacher.contracted_hours),
-                    ("Cobertura", teacher.coverage),
-                )
-                # Mesma margem da síntese, com a tabela de turmas recuada sob o professor.
-                summary = " · ".join(f"{label} {workload_value(value)}" for label, value in values)
-                blanks = [""] * len(DISCIPLINE_COLUMNS)
-                rows = [
-                    [cell(f"{teacher.name} · {teacher.department}", heading), *blanks],
-                    [cell(summary), *blanks],
-                ]
-                style = [
-                    ("SPAN", (0, 0), (-1, 0)),
-                    ("SPAN", (0, 1), (-1, 1)),
-                    ("BACKGROUND", (0, 0), (-1, 1), color("white")),
-                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                    ("TOPPADDING", (0, 0), (-1, -1), 4),
-                    ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-                ]
-                if teacher.disciplines:
-                    rows.append(
-                        [
-                            "",
-                            *(
-                                cell(label, header if i < 3 else number_heading)
-                                for i, label in enumerate(DISCIPLINE_COLUMNS)
-                            ),
-                        ]
-                    )
-                    rows.extend(
-                        [
-                            "",
-                            *(
-                                cell(value, body if i < 3 else number)
-                                for i, value in enumerate(discipline)
-                            ),
-                        ]
-                        for discipline in teacher.disciplines
-                    )
-                    style.extend(
-                        [
-                            ("BACKGROUND", (1, 2), (-1, 2), color("white")),
-                            ("LINEBELOW", (1, 2), (-1, -1), 0.4, color("line")),
-                        ]
-                    )
-                else:
-                    rows.append(["", cell(NO_DISCIPLINES), *blanks[:-1]])
-                    style.append(("SPAN", (1, 2), (-1, 2)))
-                block = Table(
-                    rows,
-                    colWidths=(28, 365, 62, 58, 150, 120, 105),
-                    style=style,
-                    repeatRows=3 if teacher.disciplines else 2,
-                    splitInRow=bool(teacher.disciplines),
-                )
+                block = discipline_table(teacher)
                 while block is not None:
-                    # Reserve espaço para os cabeçalhos e pelo menos parte de uma turma.
-                    pieces = block.split(width, y - bottom) if y - bottom >= 100 else []
+                    # O nome reaparece em cada página, sempre com ao menos uma turma abaixo.
+                    row = teacher_row(teacher)
+                    room = y - bottom - row.wrap(width, 20000)[1]
+                    pieces = block.split(width, room) if room > 0 else []
                     if not pieces:
-                        y = new_sheet(cadre, continued=True)
-                        pieces = block.split(width, y - bottom)
-                    if not pieces:
-                        raise ValueError("O detalhe do professor excede o espaço da página.")
-                    part, *remaining = pieces
-                    _, height = part.wrap(width, y - bottom)
-                    part.drawOn(canvas, 36, y - height)
-                    y -= height + 10
-                    block = remaining[0] if remaining else None
-                    if block is not None:
-                        y = new_sheet(cadre, continued=True)
+                        if fresh:
+                            raise ValueError("O detalhe do professor excede o espaço da página.")
+                        y, fresh = new_sheet(cadre, continued=True), True
+                        continue
+                    y = draw(pieces[0], draw(row, y))
+                    fresh = False
+                    block = pieces[1] if len(pieces) > 1 else None
+                # Respiro branco sob as turmas, como o cartão da tela.
+                if y - 6 >= bottom:
+                    canvas.setFillColor(color("white"))
+                    canvas.rect(36, y - 6, width, 6, fill=1, stroke=0)
+                    y -= 6
 
     context = manifest.get("context", {})
 

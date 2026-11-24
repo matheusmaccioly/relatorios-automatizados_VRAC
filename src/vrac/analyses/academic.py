@@ -680,7 +680,6 @@ WORKLOAD_COLUMNS = (
     "CH Contratada",
     "Cobertura",
 )
-DISCIPLINE_HOURS = "Carga horária da disciplina"
 ALLOCATION_COLUMNS = (
     "Matrícula fictícia",
     "Departamento do professor",
@@ -698,7 +697,6 @@ ALLOCATION_COLUMNS = (
     "Tipo",
     "Vagas OF",
     "Vagas OC",
-    DISCIPLINE_HOURS,
     "Qtd. de Professores",
 )
 REAL_HOURS_COLORS = ("blue", "yellow_dark", "purple", "black", "red", "turquoise", "yellow")
@@ -812,7 +810,6 @@ def calculate_workload(source: AcademicSource, filters: AnalysisFilters) -> Calc
                 r.classification,
                 r.vacancies_offered,
                 r.vacancies_filled,
-                r.discipline_hours,
                 len(teachers[(r.discipline, r.class_id)]) if r.discipline else None,
             )
             for r in sorted(

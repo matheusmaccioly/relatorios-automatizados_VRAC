@@ -224,9 +224,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .vrac-workload td.vrac-workload-detail {padding: 0 0 .45rem;}
 .vrac-workload td.vrac-workload-indent {border-width: 0;}
 .vrac-workload-disciplines th {background: $surface_hover;}
-.vrac-workload-disciplines th:nth-child(1) {width: 48%;}
+.vrac-workload-disciplines th:nth-child(1) {width: 54%;}
 .vrac-workload-disciplines th:nth-child(2) {width: 8%;}
-.vrac-workload-disciplines th:nth-child(3) {width: 16%;}
+.vrac-workload-disciplines th:nth-child(3) {width: 10%;}
 .vrac-workload-disciplines th:nth-child(4) {width: 16%;}
 .vrac-workload-disciplines th:nth-child(5) {width: 12%;}
 .vrac-workload .vrac-workload-number, .vrac-workload-disciplines th:nth-child(n+3),

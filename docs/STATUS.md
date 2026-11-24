@@ -1,3 +1,36 @@
+## Anexo docente no branding e coluna de Créditos — 24/11/2026
+
+O anexo **Disciplinas por professor** do PDF segue o desenho da tabela da tela.
+Cada quadro tem cabeçalho amarelo com Nome fictício, Categoria Funcional,
+Indicador de CH, Horas Reais, CH Contratada e Cobertura. As disciplinas ficam
+recuadas sob o professor, com cabeçalho neutro e linhas finas. O Indicador de CH
+recebe os mesmos fundos da tela. Cores e fontes vêm dos tokens. O mapa de tons
+passou a `vrac/indicators.py`, usado pela tela e pelo PDF.
+
+A coluna **Carga horária da disciplina** saiu da tela, do PDF e do CSV de turmas.
+O modelo semântico mostra que `V_PLANEJAMENTO` não tem esse campo. Matheus
+escolheu mostrar **Créditos** (`NO_CREDITOS`), que já vem no lote publicado, ao
+lado de **CH Real na disciplina** e **Vagas ocupadas**. Horas Reais do professor
+seguem da fonte dedicada. Não há conversão de créditos em horas.
+[Decisão D-040](DECISIONS.md).
+
+Arquivos alterados: `pdf_slides.py`, `workload_detail.py`, `academic.py`,
+`academic_data.py`, `faculty_presentation.py`, `branding.py`, `indicators.py`,
+`ui_kit.py`, `dev/workload_reconciliation.py`, os testes do PDF e da tela e o
+guia do PDF. A versão 0.1.17 reúne essa atualização para a `main` do app online.
+
+Passaram 673 testes offline, com um teste de integração fora da seleção. Ruff e
+formatação aprovados. Comando da suíte:
+`.\.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider --basetemp=.cache/pytest-anexo-branding`.
+O anexo foi renderizado com dados sintéticos e conferido em imagem, com
+continuação de página, professor sem turmas, zero e ausente. Banco, Supabase e
+a versão hospedada ficaram fora dessa verificação.
+
+O identificador visual continua provisório, sem homologação institucional.
+Matheus e Talita conferem o anexo com um recorte real na versão hospedada.
+A lista de colunas da view física pode ser conferida com a DSI pela consulta de
+metadados. [Uso do anexo](guides/PDF_CONSOLIDADO.md#disciplinas-por-professor).
+
 ## Carga horária da disciplina e layout do anexo docente — 24/11/2026
 
 A versão 0.1.16 reúne essa atualização para a `main` do app online.

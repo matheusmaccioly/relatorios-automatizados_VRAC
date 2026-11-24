@@ -4,20 +4,23 @@ Em **Docentes → Carga horária**, calcule o recorte e abra **CH Real dos
 Professores em Disciplinas**. A tabela agrupa os docentes por quadro. A linha de
 cada professor é seguida pelas disciplinas recuadas, com a turma na mesma célula
 do código e do nome da disciplina, como no anexo nominal. As colunas mostram nível,
-carga horária da disciplina, CH Real na disciplina e vagas ocupadas.
+créditos, CH Real na disciplina e vagas ocupadas.
 
 **CH Real na disciplina** vem da alocação do professor na turma. As **Horas Reais**
-do semestre vêm da fonte dedicada. A **Carga horária da disciplina** aparece
-como **Ausente** com o lote atual. A consulta de metadados permite conferir se a
-view de planejamento do SQL Server oferece o campo oficial dessa carga.
+do semestre vêm da fonte dedicada. **Créditos** e **Vagas ocupadas** são da turma
+na view de planejamento. A view não traz a carga horária total da disciplina, e
+os créditos não são convertidos em horas (D-040). A consulta de metadados lista
+as colunas da view física para conferência.
 [Colunas de V_PLANEJAMENTO](../../sql/diagnostics/planejamento_colunas.sql).
 
 O **Baixar PDF** e o **Relatório completo** incluem o anexo sempre que a
 seleção contém Carga horária e há professores no recorte. O anexo agrupa os
-professores por quadro. A tabela de disciplinas fica recuada sob o nome
-fictício e o Indicador de CH e mostra as duas colunas de carga. O nome e o
-cabeçalho reaparecem quando as turmas
-do professor continuam na página seguinte.
+professores por quadro e repete o desenho da tabela da tela. O cabeçalho
+amarelo traz Nome fictício, Categoria Funcional, Indicador de CH, Horas Reais,
+CH Contratada e Cobertura. As disciplinas ficam recuadas sob o professor, com
+cabeçalho neutro. O Indicador de CH usa os mesmos fundos da tela. O cabeçalho
+e a linha do professor reaparecem quando as turmas continuam na página
+seguinte. Cores e fontes vêm de `assets/branding/tokens.toml`.
 
 O gráfico de Horas Reais por quadro usa barras horizontais empilhadas na tela,
 no PNG e no PDF. Cada barra indica quantos professores têm aquele valor de
