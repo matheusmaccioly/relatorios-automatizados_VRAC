@@ -1,12 +1,19 @@
 """Séries semestrais, separação de recortes e dois gráficos de Pagantes x Bolsistas."""
 
 import csv
+import io
+from dataclasses import replace
+from pathlib import Path
 
 import matplotlib.pyplot as plt
 import pytest
 from matplotlib.colors import to_hex
+from pypdf import PdfReader
 from streamlit.testing.v1 import AppTest
 
+from vrac import academic_ui
+from vrac.analyses.academic import PAYMENTS_KIND, AnalysisKind, blocked
+from vrac.analyses.academic_fixture import load_fixture
 from vrac.analyses.student_payments import (
     COURSE_FIELDS,
     FIELDS,
@@ -17,6 +24,9 @@ from vrac.analyses.student_payments import (
 from vrac.branding import load_branding
 from vrac.charts import academic_chart
 from vrac.db.institutional_students import StudentOptions
+from vrac.organisation_ui import OrganisationScope
+from vrac.provenance import INSTITUTIONAL_SOURCE
+from vrac.settings import DataMode, DemoSource, Settings
 from vrac.web_charts import interactive_chart
 
 
@@ -64,7 +74,9 @@ def test_stacks_match_power_bi_and_keep_reference_total_in_the_tooltip(extract):
     data = read_payments(extract)
     result = calculate_payments(data, ("ADM",), ("ADM",), 20251, 20261)
     branding = load_branding()
-    for spec, totals in zip(result.charts, ((7, 2, 0), (2, 1, None)), strict=True):
+    for spec, totals, reference in zip(
+        result.charts, ((7, 2, 0), (2, 1, None)), ("10", "4"), strict=True
+    ):
         spec_web = interactive_chart(result, spec, branding).to_dict()
         bars = spec_web["layer"][0]
         assert bars["mark"]["type"] == "bar"
@@ -93,6 +105,10 @@ def test_stacks_match_power_bi_and_keep_reference_total_in_the_tooltip(extract):
             assert [
                 patch.get_height() for patch in patches if patch.get_height() == patch.get_height()
             ] == [value for value in totals if value is not None]
+            assert any(
+                label.get_text() == reference and label.get_position() == (0, sum(totals[:2]))
+                for label in figure.axes[0].texts
+            )
         finally:
             plt.close(figure)
 
@@ -158,13 +174,23 @@ def test_ui_filters_departments_and_courses_and_clears_cached_results(
         "vrac.student_payments_ui.load_options",
         lambda: StudentOptions("fixture", tuple(scope), 20251, 20261),
     )
+    downloaded = {}
+    original_download = academic_ui.download_button
+
+    def capture_pdf(label, data, **kwargs):
+        if kwargs.get("key") == f"student_payments_download_pdf_{PAYMENTS_KIND}":
+            downloaded["pdf"] = data()
+        return original_download(label, data, **kwargs)
+
+    monkeypatch.setattr(academic_ui, "download_button", capture_pdf)
     app = AppTest.from_string(
         f"""
 from pathlib import Path
 from vrac.branding import load_branding
 from vrac.student_payments_ui import render
 render(Path({str(extract_by_course)!r}), load_branding(), active=True)
-"""
+""",
+        default_timeout=60,
     ).run()
     app.selectbox(key="student_payments_center").select("CCS").run()
     assert app.multiselect(key="student_payments_departments").value == ["ADM", "ECO"]
@@ -177,7 +203,13 @@ render(Path({str(extract_by_course)!r}), load_branding(), active=True)
     app.button(key="student_payments_run").click().run()
     assert not app.exception
     assert len(app.get("vega_lite_chart")) == 2
-    assert len(app.get("download_button")) == 5
+    assert len(app.get("download_button")) == 6
+    pdf = PdfReader(io.BytesIO(downloaded["pdf"]))
+    text = " ".join(page.extract_text() for page in pdf.pages)
+    assert "INSTITUCIONAL AGREGADA" in text
+    assert "Curso/Programa" in text and "Administração, Economia" in text and "CCS" in text
+    assert len([page for page in pdf.pages if page.images]) == 3  # marca e dois gráficos
+    assert all((float(p.mediabox.width), float(p.mediabox.height)) == (960, 540) for p in pdf.pages)
     assert app.session_state["student_payments_result"][0].tables[0].rows[0][1] == 20
     app.multiselect(key="student_payments_curso").set_value(["Economia"]).run()
     assert not app.get("download_button")
@@ -196,3 +228,85 @@ render(Path({str(extract_by_course)!r}), load_branding(), active=True)
     app.run()
     assert not app.exception and not app.get("vega_lite_chart")
     assert app.multiselect(key="student_payments_departments").options == ["ADM"]
+
+
+@pytest.mark.parametrize("allowed", [("ADM",), ("IND",)])
+def test_complete_report_includes_payments_with_current_student_access(
+    monkeypatch, extract_by_course, allowed
+):
+    fixture = load_fixture("SINT-A")
+    source = replace(
+        fixture,
+        faculty=replace(fixture.faculty, source=INSTITUTIONAL_SOURCE),
+        available=frozenset(),
+    )
+    monkeypatch.setattr(academic_ui, "load_academic_source", lambda *a, **k: source)
+    monkeypatch.setattr(
+        academic_ui,
+        "_institutional_students",
+        lambda source, filters, scope: blocked(
+            AnalysisKind.STUDENTS, source, filters, "Análise Geral indisponível na fixture."
+        ),
+    )
+    monkeypatch.setenv("VRAC_PAGANTES_BOLSISTAS_TSV", str(extract_by_course))
+    monkeypatch.setattr("vrac.student_scholarships_ui.st.get_option", lambda _: "127.0.0.1")
+    monkeypatch.setattr(
+        "vrac.db.institutional_students.load_options",
+        lambda: StudentOptions("fixture", allowed, 20251, 20261),
+    )
+    settings = Settings(data_mode=DataMode.PSEUDONYMIZED, demo_source=DemoSource.SUPABASE)
+    scope = OrganisationScope("CCS", "Todos", ("ADM", "ECO"))
+    report = academic_ui.complete_report_pdf(settings, load_branding(), scope)
+    reader = PdfReader(io.BytesIO(report))
+    pages = [page.extract_text() for page in reader.pages]
+    assert any("Análise Geral dos alunos" in page for page in pages)
+    assert "Análise de Pagantes x Bolsistas" in pages[1] and "07" in pages[1]
+    filters = next(
+        page for page in pages if "Filtros e referências · Análise de Pagantes x Bolsistas" in page
+    )
+    payment_charts = [
+        page
+        for page, text in zip(reader.pages, pages, strict=True)
+        if page.images and "Análise de Pagantes x Bolsistas" in text
+    ]
+    if allowed == ("ADM",):
+        assert "ADM" in filters and "ECO" not in filters and "Todos no extrato" in filters
+        assert len(payment_charts) == 2
+    else:
+        assert "Indisponível" in filters
+        assert any("Sem acesso a Pagantes x Bolsistas" in page for page in pages)
+        assert not payment_charts
+
+
+def test_workbench_pdf_selection_includes_the_optional_section(monkeypatch, extract_by_course):
+    data = read_payments(extract_by_course)
+    result = calculate_payments(data, ("ADM",), ("ADM",), 20251, 20261)
+    result = replace(result, source=load_fixture("SINT-A").faculty.source)
+    monkeypatch.setattr(academic_ui, "_configured_report_payments", lambda *_: extract_by_course)
+    monkeypatch.setattr(academic_ui, "_report_payments", lambda *_: result)
+    built = {}
+    original_download = academic_ui.download_button
+
+    def capture_pdf(label, data, **kwargs):
+        if kwargs.get("key") == f"suite_download_pdf_R03_{PAYMENTS_KIND}":
+            built["pdf"] = data()
+        return original_download(label, data, **kwargs)
+
+    monkeypatch.setattr(academic_ui, "download_button", capture_pdf)
+    app = AppTest.from_file(
+        str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=60
+    ).run()
+    app.button(key="home_open_todas").click().run()
+    app.button(key="suite_run").click().run()
+    assert not app.exception
+    choices = app.button_group(key="suite_pdf_analyses")
+    assert PAYMENTS_KIND in choices.value
+    choices.set_value(["R03", PAYMENTS_KIND]).run()
+    assert not app.exception
+    reader = PdfReader(io.BytesIO(built["pdf"]))
+    texts = [page.extract_text() for page in reader.pages]
+    assert "Histórico do departamento" in texts[1] and "Análise de Pagantes x Bolsistas" in texts[1]
+    assert any(
+        page.images and "Histórico do departamento" in page.extract_text()
+        for page in reader.pages[2:]
+    )

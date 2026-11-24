@@ -14,8 +14,25 @@ do professor continuam na página seguinte.
 
 O gráfico de Horas Reais por quadro usa barras horizontais empilhadas na tela,
 no PNG e no PDF. Cada barra indica quantos professores têm aquele valor de
-Horas Reais. **0 h** e **Ausente** têm categorias próprias. Os downloads seguem
-o recorte e o acesso da sessão.
+Horas Reais. O total fica na ponta, e **0 h** e **Ausente** têm categorias
+próprias. Distribuições longas saem em páginas com a mesma escala. Os downloads
+seguem o recorte e o acesso da sessão.
+
+## Pagantes x Bolsistas — 24/11/2026
+
+Em **Alunos → Análise de Pagantes x Bolsistas**, calcule o recorte e use
+**Baixar PDF**. O documento inclui os gráficos empilhados de matriculados e
+ingressantes com os totais de referência por semestre. A tabela de filtros
+registra Centro, Departamentos, Curso/Programa e o intervalo aplicado.
+
+O **Relatório completo** inclui a seção quando o extrato local está
+configurado na VM. Em **Início**, use **Gerar relatório completo**. Na tela
+**Docentes → Relatório completo**, a seção aparece em **Análises no PDF**.
+Os dois caminhos usam a cobertura semestral do extrato para os departamentos
+autorizados do recorte, com todos os cursos disponíveis.
+
+A exportação usa o modelo 16:9, a marca, as fontes e os cartões de gráfico
+do relatório existente. [Configuração da VM](ORIGENS_E_PUBLICACAO.md#pagantes-x-bolsistas-na-vm--versão-0112).
 
 **Revisão de 09/11/2026:** o [feedback do PDF](FEEDBACK_PDF.md) substitui
 as descrições abaixo sobre rastreabilidade no PDF e cenário de exemplo. O arquivo

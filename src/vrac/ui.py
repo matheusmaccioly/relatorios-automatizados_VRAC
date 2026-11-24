@@ -153,7 +153,7 @@ def _header(branding: Branding) -> None:
     marks = branding.tokens["marks"]
     with st.container(key="vrac-header"):
         st.html(
-            '<div class="vrac-marca" data-vrac-release="0.1.13">'
+            '<div class="vrac-marca" data-vrac-release="0.1.14">'
             f'<img src="{branding.logo_url}" alt="{marks["logo_alt"]}" '
             f'width="{marks["display_width"]}"><span class="sep" aria-hidden="true"></span>'
             '<span class="nome">Análises acadêmicas'
@@ -299,7 +299,7 @@ def _home(settings: Settings, branding: Branding, *, scholarships: bool, payment
                     key="home_complete",
                     icon=":material/picture_as_pdf:",
                     on_click="ignore",
-                    help="Calcula as seis análises do departamento escolhido e baixa o PDF "
+                    help="Calcula as análises disponíveis do departamento escolhido e baixa o PDF "
                     "na hora, com o intervalo completo e os filtros iniciais.",
                 )
     st.html(

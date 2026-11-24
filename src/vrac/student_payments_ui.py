@@ -6,7 +6,12 @@ from pathlib import Path
 import streamlit as st
 
 from vrac.analyses.academic import period_label
-from vrac.analyses.student_payments import PaymentsError, calculate_payments, read_payments
+from vrac.analyses.student_payments import (
+    LEVEL_SCOPE,
+    PaymentsError,
+    calculate_payments,
+    read_payments,
+)
 from vrac.branding import Branding
 from vrac.db.institutional_students import FILTERS, load_options, periods
 from vrac.demo_data import DemoDataError
@@ -147,7 +152,7 @@ def _render(path: Path, branding: Branding) -> None:
             "Departamentos": ", ".join(departments),
             "Semestre inicial": period_label(start),
             "Semestre final": period_label(end),
-            "Nível": "Sem Mestrado e Doutorado",
+            "Nível": LEVEL_SCOPE,
             FILTERS["curso"]: ", ".join(courses) or "Todos no extrato",
         }
         signature = (center, departments, start, end, courses)

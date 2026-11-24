@@ -18,11 +18,13 @@ from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen.canvas import Canvas
 from reportlab.platypus import Paragraph, Table
 
-from vrac.analyses.academic import ANALYSIS_NAMES, ResultTable, Scalar, export_folder
+from vrac.analyses.academic import ANALYSIS_NAMES, PAYMENTS_KIND, ResultTable, Scalar, export_folder
 from vrac.analyses.academic_export import FILTER_LABELS
+from vrac.analyses.student_payments import LEVEL_SCOPE
 from vrac.analyses.workload_detail import DISCIPLINE_COLUMNS, NO_DISCIPLINES, workload_details
 from vrac.branding import Branding
 from vrac.charts import PANELS_KEY
+from vrac.provenance import LOCAL_PAYMENTS_SOURCE
 
 
 def render_slides(
@@ -45,6 +47,15 @@ def render_slides(
     canvas = Canvas(output, pagesize=(960, 540))
     canvas.setTitle("Análises acadêmicas | Síntese visual")
     page_count = 0
+    footer = "DEMONSTRAÇÃO · DADOS SINTÉTICOS · Sem validade institucional"
+    if manifest.get("synthetic") is False:
+        sources = {analyses[kind].get("source") for kind in included}
+        origin = "INSTITUCIONAL PSEUDONIMIZADA"
+        if LOCAL_PAYMENTS_SOURCE in sources:
+            origin = (
+                "INSTITUCIONAL AGREGADA" if sources == {LOCAL_PAYMENTS_SOURCE} else "INSTITUCIONAL"
+            )
+        footer = f"{origin} · Acesso restrito · Validação pendente"
 
     def color(key: str):
         return HexColor(palette[key])
@@ -84,15 +95,7 @@ def render_slides(
         para(title, 36, 490, 880, 25, True)
         canvas.setStrokeColor(color("line"))
         canvas.line(36, 33, 924, 33)
-        para(
-            "INSTITUCIONAL PSEUDONIMIZADA · Acesso restrito · Validação pendente"
-            if manifest.get("synthetic") is False
-            else "DEMONSTRAÇÃO · DADOS SINTÉTICOS · Sem validade institucional",
-            36,
-            24,
-            820,
-            9,
-        )
+        para(footer, 36, 24, 820, 9)
         para(f"{page_count:02}", 889, 24, 35, 10, True)
 
     def paragraphs(values: list[str], heading: str, kicker: str, top: float = 430) -> float:
@@ -277,12 +280,17 @@ def render_slides(
         return analyses[kind].get("title") or ANALYSIS_NAMES.get(kind, "Análise")
 
     def area_of(kind: str) -> str:
-        return "Alunos" if kind == "R06" else "Docentes"
+        return "Alunos" if kind in {"R06", PAYMENTS_KIND} else "Docentes"
 
     page("PUC-Rio · Análises acadêmicas", "Síntese visual dos resultados")
     canvas.setFillColor(color("yellow"))
     canvas.roundRect(36, 75, 555, 345, 4, fill=1, stroke=0)
-    para("Docentes, carga horária\ne matrículas", 60, 385, 490, 38, True)
+    cover_title = (
+        "Pagantes x Bolsistas"
+        if included == (PAYMENTS_KIND,)
+        else "Docentes, carga horária\ne matrículas"
+    )
+    para(cover_title, 60, 385, 490, 38, True)
     para("Resultados consolidados e gráficos", 60, 230, 490, 20, serif=True)
     para(f"{len(included)} análise(s) neste relatório", 60, 173, 490, 16, True)
     para("Tabelas detalhadas disponíveis na aplicação e no ZIP.", 60, 126, 490, 14)
@@ -299,7 +307,10 @@ def render_slides(
     para("Recorte", 630, 280, 285, 13, serif=True)
     para(
         context.get(
-            "Departamentos efetivos", context.get("Departamento", "Conforme filtros das análises")
+            "Departamentos efetivos",
+            context.get(
+                "Departamentos", context.get("Departamento", "Conforme filtros das análises")
+            ),
         ),
         630,
         252,
@@ -314,8 +325,9 @@ def render_slides(
     para("Aplicação visual sujeita à revisão institucional.", 630, 100, 285, 11)
 
     page("Roteiro de leitura", "Análises deste relatório")
+    row_step = 54 if len(included) > 6 else 58
     for index, kind in enumerate(included):
-        y = 420 - index * 58
+        y = 420 - index * row_step
         canvas.setFillColor(color("yellow"))
         canvas.roundRect(36, y - 38, 62, 38, 3, fill=1, stroke=0)
         para(f"{index + 1:02}", 52, y - 7, 40, 17, True)
@@ -369,11 +381,32 @@ def render_slides(
                     if name.startswith(f"{export_folder('R01')}/") and name.endswith(".txt"):
                         notes.append(archive.read(name).decode("utf-8-sig"))
         else:
+            if kind == PAYMENTS_KIND:
+                filters.extend(
+                    (
+                        ("Centro", context.get("Centro", "Conforme recorte")),
+                        ("Departamentos", result["department"]),
+                    )
+                )
+                if result["status"] == "Calculado":
+                    narrative = (
+                        "As barras empilham pagantes integrais, bolsistas integrais e bolsistas "
+                        "parciais. O total de referência de cada semestre aparece acima da barra."
+                    )
+                elif result["status"] == "Sem eventos no recorte":
+                    narrative = "A fonte não trouxe contagens para os semestres selecionados."
             for key, value in result["filters"].items():
                 label = FILTER_LABELS[key]
                 if label in applicable[kind]:
                     shown = ", ".join(value) if isinstance(value, list) else str(value)
-                    filters.append((label, shown or "Todos (sem restrição)"))
+                    if kind == PAYMENTS_KIND and result["status"] == "Bloqueado":
+                        continue
+                    if kind == PAYMENTS_KIND and key == "courses":
+                        filters.append(("Curso/Programa", shown or "Todos no extrato"))
+                    else:
+                        filters.append((label, shown or "Todos (sem restrição)"))
+            if kind == PAYMENTS_KIND and result["status"] != "Bloqueado":
+                filters.append(("Nível", LEVEL_SCOPE))
             provenance = [
                 f"{label}: {result.get(key, 'Não disponível')}"
                 for label, key in (

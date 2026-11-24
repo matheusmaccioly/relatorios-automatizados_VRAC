@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from dataclasses import asdict, replace
 from datetime import UTC, datetime
+from pathlib import Path
 from uuid import uuid4
 
 import pandas as pd
@@ -14,6 +15,7 @@ from vrac.analyses.academic import (
     DEFAULT_GROUP_B,
     DEFAULT_STATUS,
     OVERVIEW_FOLDER,
+    PAYMENTS_KIND,
     QP_CADRE,
     SCHOLARSHIPS_KIND,
     TITLES,
@@ -41,6 +43,8 @@ from vrac.analyses.faculty_overview import (
     is_faculty_cadre,
 )
 from vrac.analyses.pdf_export import report_pdf
+from vrac.analyses.student_payments import TITLE as PAYMENTS_TITLE
+from vrac.analyses.student_payments import PaymentsError, calculate_payments, read_payments
 from vrac.analyses.verification import (
     IDENTITY,
     RULE_ID,
@@ -68,7 +72,7 @@ from vrac.feedback_ui import render_feedback
 from vrac.indicators import change_label
 from vrac.navigation import COMPLETE_CODES
 from vrac.organisation_ui import OrganisationScope, organisation_filters
-from vrac.provenance import is_institutional, nature
+from vrac.provenance import LOCAL_PAYMENTS_SOURCE, is_institutional, nature
 from vrac.settings import DemoSource, Settings
 from vrac.ui_kit import (
     card_header,
@@ -529,10 +533,11 @@ def _visible_charts(result: CalculatedAnalysis) -> list[tuple[int, ChartSpec]]:
     visible = []
     for index, specification in enumerate(result.charts):
         table = next(t for t in result.tables if t.key == specification.table)
+        series = specification.series
+        if specification.total_column is not None:
+            series = (*series, specification.total_column)
         if table.rows and any(
-            row[table.columns.index(s)] is not None
-            for row in table.rows
-            for s in specification.series
+            row[table.columns.index(s)] is not None for row in table.rows for s in series
         ):
             visible.append((index, specification))
     return visible
@@ -859,11 +864,7 @@ def _quality_csv(checks, source: AcademicSource, export_context: dict[str, str])
 
 
 def complete_report_pdf(settings: Settings, branding: Branding, scope: OrganisationScope) -> bytes:
-    """R01–R06 do recorte inicial, sem desenhar a tela: o PDF sai em um clique.
-
-    Mesmo cálculo, mesmos arquivos e mesmo pacote da tela Relatório completo; falhas da
-    origem sobem como erro e nunca trocam a fonte por exemplos.
-    """
+    """PDF do recorte inicial e da análise local de bolsas, quando habilitada."""
     source = load_academic_source(settings, **scope.source_arguments)
     filters = default_filters(source)
     generated_at = datetime.now(UTC)
@@ -877,6 +878,8 @@ def complete_report_pdf(settings: Settings, branding: Branding, scope: Organisat
         "Atualização da fonte": "não disponível",
     }
     results = calculate_selected(COMPLETE_CODES, source, filters, scope)
+    if path := _configured_report_payments(settings, source):
+        results = (*results, _report_payments(path, scope))
     files: dict[str, bytes | Callable[[], bytes]] = {
         "conferencias-programadas.csv": _quality_csv(inspect_source(source), source, export_context)
     }
@@ -887,22 +890,70 @@ def complete_report_pdf(settings: Settings, branding: Branding, scope: Organisat
     else:
         unavailable, manifest = R01_UNAVAILABLE
         files |= unavailable
-    images = {
-        f"{export_folder(result.kind)}/grafico-{index + 1}.png": _chart_png(
-            result, specification, branding, _chart_context(result, specification, export_context)
-        )
-        for result in results
-        for index, specification in _visible_charts(result)
-    }
     package = report_zip(
         results,
         generated_at,
-        {name: build() for name, build in images.items()},
+        _report_pngs(results, branding, export_context),
         {name: data() if callable(data) else data for name, data in files.items()},
         export_context,
         additional_analyses=(manifest,),
     )
-    return report_pdf(package, branding, selected=COMPLETE_CODES)
+    return report_pdf(package, branding)
+
+
+def _report_pngs(
+    results: tuple[CalculatedAnalysis, ...], branding: Branding, context: dict[str, str]
+) -> dict[str, bytes]:
+    return {
+        f"{export_folder(result.kind)}/grafico-{index + 1}.png": _chart_png(
+            result, spec, branding, _chart_context(result, spec, context)
+        )()
+        for result in results
+        for index, spec in _visible_charts(result)
+    }
+
+
+def _configured_report_payments(settings: Settings, source: AcademicSource) -> Path | None:
+    from vrac.student_scholarships_ui import configured_extract
+
+    if not is_institutional(source.faculty.source):
+        return None
+    return configured_extract(settings, "VRAC_PAGANTES_BOLSISTAS_TSV")
+
+
+def _report_payments(path: Path, scope: OrganisationScope) -> CalculatedAnalysis:
+    """Consulta o escopo de Alunos em cada exportação e usa a cobertura do extrato."""
+    from vrac.db.institutional_students import load_options
+
+    try:
+        access = load_options()
+        extract = read_payments(path)
+        allowed = set(extract.departments_for(access.departments))
+        departments = tuple(d for d in scope.departments if d in allowed)
+        if not departments:
+            raise PaymentsError("Sem acesso a Pagantes x Bolsistas nos departamentos do recorte.")
+        coverage = extract.counts_for(departments)
+        if not coverage:
+            raise PaymentsError("Nenhum semestre disponível nos departamentos do recorte.")
+        return calculate_payments(
+            extract, access.departments, departments, min(coverage), max(coverage)
+        )
+    except (DemoDataError, PaymentsError) as error:
+        return CalculatedAnalysis(
+            kind=PAYMENTS_KIND,
+            title=PAYMENTS_TITLE,
+            status="Bloqueado",
+            department="Indisponível",
+            filters=AnalysisFilters("", "", ""),
+            source=LOCAL_PAYMENTS_SOURCE,
+            version="Não disponível",
+            fingerprint="",
+            metrics=(),
+            tables=(),
+            charts=(),
+            notes=(),
+            narrative=str(error),
+        )
 
 
 def calculate_selected(
@@ -946,6 +997,8 @@ def _institutional_students(
 
 
 def _analysis_title(code: str) -> str:
+    if code == PAYMENTS_KIND:
+        return PAYMENTS_TITLE
     return TITLES.get(code, "Análise Geral dos professores")
 
 
@@ -1041,7 +1094,7 @@ def export_box(
                 icon=":material/folder_zip:",
                 on_click="ignore",
             )
-            if complete is not None and set(available) != set(COMPLETE_CODES):
+            if complete is not None and not set(COMPLETE_CODES) <= set(available):
                 download_button(
                     "Relatório completo (PDF)",
                     complete,
@@ -1225,16 +1278,27 @@ def workbench(
                 )
             )
 
+    payments_path = (
+        _configured_report_payments(settings, source) if kinds == set(COMPLETE_CODES) else None
+    )
+
     def package(include: tuple[str, ...] | None = None) -> bytes:
         """Montado no clique: desenha os gráficos só para quem pedir o pacote."""
+        folders = {export_folder(code) for code in include or ()}
 
         def included(name: str) -> bool:
-            return include is None or name.split("/")[0] in include
+            return include is None or name.split("/", 1)[0] in folders
 
+        packaged_results = tuple(r for r in results if include is None or r.kind in include)
+        pngs = {name: build() for name, build in images.items() if included(name)}
+        if payments_path is not None and include is not None and PAYMENTS_KIND in include:
+            payments = _report_payments(payments_path, scope)
+            packaged_results = (*packaged_results, payments)
+            pngs.update(_report_pngs((payments,), branding, export_context))
         return report_zip(
-            tuple(r for r in results if include is None or r.kind in include),
+            packaged_results,
             generated_at,
-            {name: build() for name, build in images.items() if included(name)},
+            pngs,
             {
                 name: data() if callable(data) else data
                 for name, data in files.items()
@@ -1249,7 +1313,11 @@ def workbench(
     export_box(
         export_slot,
         prefix=prefix,
-        available=(*(("R01",) if show_overview else ()), *(str(r.kind) for r in results)),
+        available=(
+            *(("R01",) if show_overview else ()),
+            *(str(r.kind) for r in results),
+            *((PAYMENTS_KIND,) if payments_path is not None else ()),
+        ),
         package=package,
         branding=branding,
         generated_at=generated_at,

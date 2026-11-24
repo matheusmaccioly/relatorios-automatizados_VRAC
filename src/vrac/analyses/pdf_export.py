@@ -4,6 +4,7 @@ import io
 import json
 from zipfile import ZipFile
 
+from vrac.analyses.academic import ANALYSIS_NAMES, PAYMENTS_KIND
 from vrac.branding import Branding
 
 # Mesmos domínios aplicáveis do formulário; os demais não são filtros desta análise.
@@ -30,18 +31,23 @@ APPLICABLE = {
         "Níveis",
         "Formas de ingresso",
     },
+    PAYMENTS_KIND: {"Semestre inicial", "Semestre final", "Cursos"},
 }
 
 
 def report_pdf(
     package: bytes, branding: Branding, *, selected: tuple[str, ...] | None = None
 ) -> bytes:
-    """Exporta a seleção explícita; sem seleção, exige o conjunto completo R01–R06."""
+    """Exporta a seleção explícita ou o relatório completo com as seções disponíveis."""
     archive = ZipFile(io.BytesIO(package))
     manifest = json.loads(archive.read("manifesto.json"))
     analyses = {r["kind"]: r for r in manifest["analyses"]}
     analyses.update({r["kind"]: r for r in manifest["additional_analyses"]})
-    requested = tuple(APPLICABLE) if selected is None else selected
+    requested = (
+        (*ANALYSIS_NAMES, *((PAYMENTS_KIND,) if PAYMENTS_KIND in analyses else ()))
+        if selected is None
+        else selected
+    )
     if (
         not requested
         or len(set(requested)) != len(requested)

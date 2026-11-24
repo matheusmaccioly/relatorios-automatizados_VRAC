@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 import streamlit as st
 
 from vrac.academic_ui import _render_result, export_box
-from vrac.analyses.academic import CalculatedAnalysis
+from vrac.analyses.academic import PAYMENTS_KIND, CalculatedAnalysis
 from vrac.analyses.academic import dimension_label as label
 from vrac.analyses.academic_export import report_zip
 from vrac.branding import Branding
@@ -283,7 +283,7 @@ def render_results(
         package=package,
         branding=branding,
         generated_at=generated_at,
-        pdf=False,
+        pdf=result.kind == PAYMENTS_KIND,
     )
     if run:
         scroll_to(panel)

@@ -6,6 +6,7 @@ import re
 import textwrap
 import threading
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import matplotlib
@@ -19,7 +20,7 @@ from matplotlib import font_manager  # noqa: E402
 from matplotlib import pyplot as plt  # noqa: E402
 from matplotlib.figure import Figure  # noqa: E402
 
-from vrac.analyses.academic import AnalysisKind, chart_unit  # noqa: E402
+from vrac.analyses.academic import REAL_HOURS_COLORS, AnalysisKind, chart_unit  # noqa: E402
 from vrac.branding import Branding  # noqa: E402
 
 _REGISTERED: set[str] = set()
@@ -141,6 +142,7 @@ PANEL_DPI = 150
 PANELS_KEY = "Paineis"
 MAX_MONTHS_PER_PANEL = 48
 MAX_BARS_PER_PANEL = 12
+MAX_SEMESTERS_PER_PANEL = 24
 MONTH_NAMES = ("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
 _COMPETENCE = re.compile(r"([0-9]{4})-([0-9]{2})")
 
@@ -179,7 +181,9 @@ def _horizontal(specification: "ChartSpec", labels: Sequence[str], time: object)
     )
 
 
-def _parts(count: int, time: list[tuple[str, int]] | None, horizontal: bool) -> list[range]:
+def _parts(
+    count: int, time: list[tuple[str, int]] | None, horizontal: bool, *, semesters: bool = False
+) -> list[range]:
     """Faixas de linhas por painel; meses quebram só na troca de semestre."""
     if time is not None and count > MAX_MONTHS_PER_PANEL:
         parts: list[range] = []
@@ -194,11 +198,9 @@ def _parts(count: int, time: list[tuple[str, int]] | None, horizontal: bool) -> 
             index = end
         parts.append(range(start, count))
         return parts
-    if horizontal and count > MAX_BARS_PER_PANEL:
-        return [
-            range(start, min(start + MAX_BARS_PER_PANEL, count))
-            for start in range(0, count, MAX_BARS_PER_PANEL)
-        ]
+    limit = MAX_BARS_PER_PANEL if horizontal else MAX_SEMESTERS_PER_PANEL if semesters else count
+    if count > limit:
+        return [range(start, min(start + limit, count)) for start in range(0, count, limit)]
     return [range(count)]
 
 
@@ -228,13 +230,15 @@ def academic_chart(
     table = next(t for t in result.tables if t.key == specification.table)
     if specification.table in {"real_distribution", "contract_distribution"}:
         return _centered_distribution(result, specification, table, colors, family)
+    real_hours = specification.table == "real_hours_by_cadre"
+    if real_hours and specification.kind != "stacked_bar":
+        # Mantém a distribuição por quadro para especificações anteriores à mudança.
+        specification = replace(specification, kind="stacked_bar", color_tokens=REAL_HOURS_COLORS)
     xi = table.columns.index(specification.x)
     labels = [str(row[xi]) for row in table.rows]
     time = _time_axis(table, specification)
-    horizontal = specification.table == "real_hours_by_cadre" or _horizontal(
-        specification, labels, time
-    )
-    parts = _parts(len(labels), time, horizontal)
+    horizontal = real_hours or _horizontal(specification, labels, time)
+    parts = _parts(len(labels), time, horizontal, semesters=specification.kind == "stacked_column")
     if len(parts) == 1:
         return _panel(result, specification, branding, table, time, horizontal, parts[0], None)
     images = []
@@ -349,6 +353,8 @@ def _panel(
     if part is not None:
         if time is not None:
             title += f" · {time[rows[0]][0]} a {time[rows[-1]][0]}"
+        elif specification.kind == "stacked_column":
+            title += f" · {labels[0]} a {labels[-1]}"
         title += f" (parte {part[0] + 1} de {part[1]})"
     palette = branding.chart_palette(specification.color_tokens)
     if horizontal:
@@ -470,19 +476,21 @@ def _panel(
                     color=colors["black"] if single else color,
                     weight="normal" if single else "bold",
                 )
-    if stacked and specification.total_column is None and total_bars <= 24:
-        # Total da pilha no topo; segmentos ficam na tabela e na legenda.
-        for position, total in enumerate(bottom):
-            if total > 0:
-                axis.text(
-                    position,
-                    total,
-                    _number(total, False),
-                    ha="center",
-                    va="bottom",
-                    fontsize=10,
-                    family=family,
-                )
+    if stacked and total_bars <= MAX_SEMESTERS_PER_PANEL:
+        reference = specification.total_column
+        totals = _series_values(table, reference, rows) if reference is not None else bottom
+        for position, (height, total) in enumerate(zip(bottom, totals, strict=True)):
+            if np.isnan(total) or (reference is None and total <= 0):
+                continue
+            axis.text(
+                position,
+                height,
+                _number(total, False),
+                ha="center",
+                va="bottom",
+                fontsize=10,
+                family=family,
+            )
     if time is not None:
         _month_axis(axis, [time[i] for i in rows], family, colors)
     else:
@@ -516,6 +524,7 @@ def _panel(
         colors,
         series,
         horizontal=False,
+        footer_note="Total de referência acima das barras" if specification.total_column else "",
     )
     return figure
 
@@ -628,9 +637,10 @@ def _horizontal_bars(
         left = [0.0] * len(labels)
         scale = (largest if largest > 0 else 1) * 1.15
         columns = [
-            np.nan_to_num(_series_values(table, name, rows)) for name in specification.series
+            [0.0 if v != v else v for v in _series_values(table, name, rows)]
+            for name in specification.series
         ]
-        totals = np.sum(columns, axis=0)
+        totals = [sum(values) for values in zip(*columns, strict=True)]
         for index, (name, values) in enumerate(zip(specification.series, columns, strict=True)):
             color = palette[index % len(palette)]
             axis.barh(
@@ -646,9 +656,10 @@ def _horizontal_bars(
             for position, (value, base) in enumerate(zip(values, left, strict=True)):
                 text = _number(value, percent)
                 # Largura útil aproximada do eixo: 6,5 polegadas; texto de 10 pt.
+                repeated_total = real_hours and value == totals[position]
                 if (
                     value > 0
-                    and (not real_hours or value != totals[position])
+                    and not repeated_total
                     and value / scale * 6.5 * 72 >= len(text) * 6.2 + 4
                 ):
                     axis.text(
@@ -706,6 +717,7 @@ def _finish(
     series: Sequence[str],
     *,
     horizontal: bool,
+    footer_note: str = "",
 ) -> None:
     """Título, legenda acima dos dados, eixos sem moldura e rodapé de origem."""
     legend_columns = max(1, min(len(series), 4))
@@ -752,10 +764,13 @@ def _finish(
         if result.kind == AnalysisKind.WORKLOAD
         else f"{result.filters.first_period} a {result.filters.last_period}"
     )
+    footer = f"{nature(result.source)} | {result.department} | {period}"
+    if footer_note:
+        footer += f" | {footer_note}"
     figure.text(
         0.01,
         0.012,
-        f"{nature(result.source)} | {result.department} | {period}",
+        footer,
         family=family,
         color=colors["black"],
         fontsize=8,

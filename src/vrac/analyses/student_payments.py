@@ -20,6 +20,7 @@ from vrac.db.institutional_students import period_label, periods
 from vrac.provenance import LOCAL_PAYMENTS_SOURCE
 
 TITLE = "Análise de Pagantes x Bolsistas"
+LEVEL_SCOPE = "Sem Mestrado e Doutorado"
 DEPARTMENTS = ("ADM", "ECO", "EDU", "ELE", "FIL", "IND", "INF")
 SCOPES = {code: (code,) for code in DEPARTMENTS} | {
     "CCS": ("ADM", "ECO"),
@@ -224,7 +225,7 @@ def calculate_payments(
         TITLE,
         "Calculado" if calculated else "Sem eventos no recorte",
         ", ".join(departments),
-        AnalysisFilters(first, last, last),
+        AnalysisFilters(first, last, last, courses=courses),
         LOCAL_PAYMENTS_SOURCE,
         extract.fingerprint[:12],
         extract.fingerprint,

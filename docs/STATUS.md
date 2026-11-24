@@ -1,3 +1,29 @@
+## Organização do Git e versão 0.1.14 — 24/11/2026
+
+A revisão de Horas Reais e disciplinas por professor já integrava a versão
+0.1.13 da `main` no commit `236047d`. A versão 0.1.14 reúne os ajustes pendentes
+de Pagantes x Bolsistas no PDF do recorte e no Relatório completo da VM.
+O PDF leva os dois gráficos por semestre e os filtros efetivos de Alunos.
+[Uso e configuração](guides/PDF_CONSOLIDADO.md#pagantes-x-bolsistas--24112026).
+
+O registro `8404bb2` foi enviado à branch `entrega/supabase-interface-20261105`.
+As cópias integrais de DECISIONS, PLAN, PROJECT_CONTEXT e STATUS foram verificadas
+por hash e preservadas na VM em `docs/historico-operacional.local/2026-11-24/`.
+Git e Docker excluem esse diretório, os relatórios nominais e os temporários de
+teste gerados na raiz.
+
+As alterações versionadas incluem os módulos de exportação em `src/vrac`,
+os testes de Pagantes x Bolsistas, os guias em `docs/guides`, o lock e as
+exclusões do repositório. Para conferir a aplicação com dados fictícios,
+execute `.\scripts\run-demo.cmd --memory`. O teste padrão pode ser repetido com
+`.\.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider --basetemp=.cache/pytest-source-control-20261124`.
+Passaram 669 testes offline, com um teste de integração fora da suíte padrão.
+Ruff, formatação, lock offline e diff aprovados.
+
+Matheus e Talita conferem o download com login e os filtros em um recorte da VM.
+A validação autenticada do ambiente publicado e a integração com banco real
+ficam fora da verificação offline desta organização.
+
 ## Download em um clique e avisos no ícone ⓘ — 11/11/2026
 
 Pedido de Matheus (D-039), após atualizar a `main` local com a origem pseudonimizada.
