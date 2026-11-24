@@ -161,6 +161,7 @@ def reconcile(connection, source, departments, filters, scenario):
                 r.classification,
                 r.vacancies_offered,
                 r.vacancies_filled,
+                r.discipline_hours,
                 len(teachers[(r.discipline, r.class_id)]) if r.discipline else None,
             )
             for r in source.allocations

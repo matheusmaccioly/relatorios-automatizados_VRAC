@@ -120,6 +120,7 @@ def test_workload_appendix_repeats_teacher_and_headers_without_exposing_ids():
             None,
             level="GRA" if i % 2 == 0 else "POS",
             discipline_name="Disciplina com nome comprido para conferir a quebra no anexo",
+            discipline_hours=None if i == 1 else 0 if i == 0 else 45,
         )
         for i in range(43)
     )
@@ -144,12 +145,13 @@ def test_workload_appendix_repeats_teacher_and_headers_without_exposing_ids():
     assert len(teaching_pages) > 1
     for page in teaching_pages:
         assert name in page and "CH Real na disciplina" in page
+        assert "Carga horária da disciplina" in " ".join(page.split())
         assert "Semestre 2026.1" in page and "Indicador de CH Dentro do esperado" in page
     text = " ".join(" ".join(chapter).split())
     assert all(text.count(row.discipline) == 1 for row in courses)
-    assert "T00 GRA 0 0" in text
-    assert "T01 POS Ausente Ausente" in text
-    assert "T02 GRA 2,5 3" in text
+    assert "T00 GRA 0 0 0" in text
+    assert "T01 POS Ausente Ausente Ausente" in text
+    assert "T02 GRA 45 2,5 3" in text
     assert "Sem disciplinas registradas para este professor" in text
     assert all(
         forbidden not in text

@@ -1,20 +1,37 @@
 """Apresentação compartilhada da composição e dos detalhes docentes da R01."""
 
+from collections import defaultdict
 from collections.abc import Callable, Mapping, Sequence
+from html import escape
 from typing import Literal
 
 import pandas as pd
 import streamlit as st
 from matplotlib.figure import Figure
 
-from vrac.analyses.academic import ANALYSIS_NAMES, OVERVIEW_FOLDER
+from vrac.analyses.academic import ANALYSIS_NAMES, OVERVIEW_FOLDER, ResultTable, Scalar
 from vrac.analyses.export import DETAIL_COLUMNS, _write
 from vrac.analyses.faculty_overview import UNIT_LABEL, FacultyOverview
+from vrac.analyses.workload_detail import (
+    DISCIPLINE_COLUMNS,
+    DISCIPLINE_HOURS_NOTE,
+    NO_DISCIPLINES,
+    WorkloadDetail,
+    workload_details,
+    workload_value,
+)
 from vrac.branding import Branding
 from vrac.charts import distribution_bars, render_png
 from vrac.indicators import indicator_distribution, indicator_label
 from vrac.provenance import is_institutional, nature
-from vrac.ui_kit import card_header, data_table, download_button, show_chart, single_value
+from vrac.ui_kit import (
+    _indicator_styles,
+    card_header,
+    data_table,
+    download_button,
+    show_chart,
+    single_value,
+)
 from vrac.web_charts import interactive_bars
 
 QUANTITY_COLUMNS = (
@@ -351,6 +368,101 @@ def render_faculty_details(overview: FacultyOverview) -> None:
             st.info("Sem registros docentes para o recorte selecionado.")
         else:
             data_table(workload, numeric=QUANTITY_COLUMNS)
+
+
+def render_workload_table(workload: ResultTable, allocations: ResultTable | None) -> None:
+    """Segue a tabela do anexo nominal, com turmas recuadas sob cada docente."""
+    groups: dict[str, list[WorkloadDetail]] = defaultdict(list)
+    for teacher in workload_details(workload, allocations):
+        groups[teacher.cadre].append(teacher)
+    if not groups:
+        st.info("Sem registros para esta tabela no recorte selecionado.")
+        return
+
+    def cell(value: Scalar, *, numeric: bool = False, style: str = "") -> str:
+        css = ' class="vrac-workload-number"' if numeric else ""
+        if style:
+            css += f' style="{escape(style)}"'
+        return f"<td{css}>{escape(workload_value(value))}</td>"
+
+    def headers(columns: tuple[str, ...]) -> str:
+        return (
+            "<thead><tr>"
+            + "".join(f'<th scope="col">{escape(name)}</th>' for name in columns)
+            + "</tr></thead>"
+        )
+
+    html = [
+        '<div class="vrac-workload" tabindex="0" role="region" '
+        'aria-label="Carga horária e disciplinas por professor">'
+    ]
+    parent_head = headers(
+        (
+            workload.columns[0],
+            "Nome fictício",
+            "Categoria Funcional",
+            "Indicador de CH",
+            "Horas Reais",
+            "CH Contratada",
+            "Cobertura",
+        )
+    )
+    child_head = headers((DISCIPLINE_COLUMNS[0], *DISCIPLINE_COLUMNS[2:]))
+    missing_hours = False
+    indicator_styles = _indicator_styles()
+    for cadre, teachers in sorted(groups.items()):
+        html.append(f'<h4>Quadro {escape(cadre)}</h4><table class="vrac-workload-teachers">')
+        html.append(parent_head)
+        for teacher in teachers:
+            registration = workload_value(teacher.registration)
+            indicator = indicator_label(workload_value(teacher.indicator))
+            short_registration = (
+                registration if len(registration) <= 14 else registration[:10] + "…"
+            )
+            html.extend(
+                (
+                    '<tbody><tr class="vrac-workload-teacher">',
+                    f'<td title="{escape(registration)}">{escape(short_registration)}</td>',
+                    f'<th scope="row">{escape(teacher.name)}'
+                    f"<small>{escape(teacher.department)}</small></th>",
+                    cell(teacher.category),
+                    cell(indicator, style=indicator_styles.get(indicator, "")),
+                    cell(teacher.real_hours, numeric=True),
+                    cell(teacher.contracted_hours, numeric=True),
+                    cell(teacher.coverage),
+                    '</tr><tr><td class="vrac-workload-indent"></td>'
+                    '<td colspan="6" class="vrac-workload-detail">',
+                )
+            )
+            if teacher.disciplines:
+                html.extend(
+                    (
+                        '<table class="vrac-workload-disciplines" aria-label="Disciplinas">',
+                        child_head,
+                        "<tbody>",
+                    )
+                )
+                for discipline in teacher.disciplines:
+                    missing_hours |= discipline.discipline_hours is None
+                    html.extend(
+                        (
+                            "<tr>",
+                            cell(discipline.label_with_classroom),
+                            cell(discipline.level),
+                            cell(discipline.discipline_hours, numeric=True),
+                            cell(discipline.real_hours, numeric=True),
+                            cell(discipline.vacancies, numeric=True),
+                            "</tr>",
+                        )
+                    )
+                html.append("</tbody></table>")
+            else:
+                html.append(f'<p class="vrac-workload-empty">{escape(NO_DISCIPLINES)}</p>')
+            html.append("</td></tr></tbody>")
+        html.append("</table>")
+    st.html("".join((*html, "</div>")))
+    if missing_hours:
+        st.caption(DISCIPLINE_HOURS_NOTE)
         st.caption(
             "Horas Reais: soma da fonte dedicada no maior semestre "
             "de cada matrícula, indicado na tabela; não são reconstruídas pelas disciplinas. "

@@ -223,20 +223,20 @@ def test_every_table_keeps_a_csv_with_its_previous_key_and_shows_the_symbols() -
     result = app.session_state["suite_results"][0]
     keys = {button.key for button in app.get("download_button")}
     assert {f"suite_R04_{item.key}_csv" for item in result.tables} <= keys
-    element = next(
-        item
-        for item in app.dataframe
-        if "Indicador de CH" in item.value and "Nome fictício" in item.value
+    html = next(
+        item.proto.body for item in app.get("html") if 'class="vrac-workload"' in item.proto.body
     )
-    shown = set(element.value["Indicador de CH"])
-    assert shown <= {indicator_label(name) for name in INDICATORS}
-    # A leitura começa pelo que interessa; a ordem do cálculo e do CSV não muda.
-    assert list(element.proto.column_order)[:3] == [
-        "Nome fictício",
-        "Indicador de CH",
-        "Horas Reais (Semestre Atual)",
-    ]
-    assert list(element.value.columns)[:2] == ["Matrícula fictícia", "Nome fictício"]
+    workload = next(item for item in result.tables if item.key == "workload")
+    indicators = {row[5] for row in workload.rows}
+    assert indicators <= INDICATORS.keys()
+    assert all(indicator_label(indicator) in html for indicator in indicators)
+    head = html.split("<thead>", 1)[1].split("</thead>", 1)[0]
+    assert (
+        head.index("Matrícula fictícia")
+        < head.index("Nome fictício")
+        < head.index("Indicador de CH")
+    )
+    assert workload.columns[:2] == ("Matrícula fictícia", "Nome fictício")
 
 
 def test_table_feeding_two_charts_gets_distinct_download_keys() -> None:

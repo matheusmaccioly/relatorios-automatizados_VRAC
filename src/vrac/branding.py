@@ -200,6 +200,40 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   font-variant-numeric: tabular-nums;}
 .vrac-single span {color: $ink_soft;}
 .vrac-subtitle {font-weight: 700; color: $black; font-size: 1.05rem; margin-top: .5rem;}
+.vrac-workload {max-height: 34rem; overflow: auto; border: 1px solid $line;
+  border-radius: 3px; background: $white; color: $black; font-size: .9rem;}
+.vrac-workload:focus-visible {outline: 2px solid $black; outline-offset: 2px;}
+.vrac-workload h4 {font-size: 1rem; font-weight: 700; padding: .75rem .7rem;
+  margin: 0; color: $black;}
+.vrac-workload table {border-collapse: collapse; table-layout: fixed; width: 100%;
+  margin: 0; border: 0;}
+.vrac-workload-teachers {min-width: 56rem;}
+.vrac-workload td, .vrac-workload th {border: 0; border-bottom: 1px solid $line;
+  box-sizing: border-box; padding: .38rem .65rem; text-align: left;
+  vertical-align: top; overflow-wrap: anywhere;}
+.vrac-workload-teachers > thead > tr > th {background: $yellow; position: sticky;
+  top: 0; z-index: 1;}
+.vrac-workload-teachers > thead > tr > th:nth-child(1) {width: 10%;}
+.vrac-workload-teachers > thead > tr > th:nth-child(2) {width: 28%;}
+.vrac-workload-teachers > thead > tr > th:nth-child(3) {width: 17%;}
+.vrac-workload-teachers > thead > tr > th:nth-child(4) {width: 15%;}
+.vrac-workload-teachers > thead > tr > th:nth-child(n+5) {width: 10%;}
+.vrac-workload-teacher > td:first-child {white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis;}
+.vrac-workload-teacher small {display: block; color: $ink_soft;}
+.vrac-workload td.vrac-workload-detail {padding: 0 0 .45rem;}
+.vrac-workload td.vrac-workload-indent {border-width: 0;}
+.vrac-workload-disciplines th {background: $surface_hover;}
+.vrac-workload-disciplines th:nth-child(1) {width: 48%;}
+.vrac-workload-disciplines th:nth-child(2) {width: 8%;}
+.vrac-workload-disciplines th:nth-child(3) {width: 16%;}
+.vrac-workload-disciplines th:nth-child(4) {width: 16%;}
+.vrac-workload-disciplines th:nth-child(5) {width: 12%;}
+.vrac-workload .vrac-workload-number, .vrac-workload-disciplines th:nth-child(n+3),
+.vrac-workload-teachers > thead > tr > th:nth-child(5),
+.vrac-workload-teachers > thead > tr > th:nth-child(6) {
+  text-align: right; font-variant-numeric: tabular-nums;}
+.vrac-workload .vrac-workload-empty {padding: .35rem .65rem; color: $ink_soft; margin: 0;}
 .vrac-card-title {font-weight: 700; color: $black; font-size: 1rem; line-height: 1.3;}
 /* Cabeçalho de cartão: o título cede espaço e as ações ficam sempre à direita */
 [class*="st-key-vrac-card-head-"] {flex-wrap: nowrap; align-items: flex-start;}

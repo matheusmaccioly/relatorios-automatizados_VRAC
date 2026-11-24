@@ -1,12 +1,13 @@
 """Fluxos dos seis roteiros, totalmente offline e com cenários em memória."""
 
+from html import escape
 from pathlib import Path
 
 import pytest
 from conftest import result_downloads
 from streamlit.testing.v1 import AppTest
 
-from vrac.analyses.workload_detail import DISCIPLINE_COLUMNS, workload_details
+from vrac.analyses.workload_detail import workload_details
 from vrac.demo_data import DemoDataError
 
 APP = Path(__file__).resolve().parents[1] / "app.py"
@@ -54,17 +55,27 @@ def test_workload_period_invalidates_results_and_downloads() -> None:
     (workload_result,) = app.session_state["suite_results"]
     tables = {table.key: table for table in workload_result.tables}
     details = workload_details(tables["workload"], tables["allocation_detail"])
-    index = next(i for i, detail in enumerate(details) if detail.disciplines)
-    picker = next(box for box in app.selectbox if box.label == "Professor para detalhar")
-    picker.set_value(index).run()
     assert not app.exception
     shown = next(
-        frame.value for frame in app.dataframe if tuple(frame.value.columns) == DISCIPLINE_COLUMNS
+        item.proto.body for item in app.get("html") if 'class="vrac-workload"' in item.proto.body
     )
-    assert len(shown) == len(details[index].disciplines)
+    assert shown.count('<tr class="vrac-workload-teacher">') == len(details)
+    assert shown.count('class="vrac-workload-disciplines"') == sum(
+        bool(d.disciplines) for d in details
+    )
+    teacher = next(detail for detail in details if detail.disciplines)
+    assert f"Quadro {escape(teacher.cadre)}" in shown
+    row = next(
+        block
+        for block in shown.split('<tbody><tr class="vrac-workload-teacher">')
+        if f"{escape(teacher.name)}<small>" in block
+    )
+    assert 'class="vrac-workload-indent"' in row
+    assert escape(teacher.disciplines[0].label_with_classroom) in row
+    assert "Carga horária da disciplina" in row and "CH Real na disciplina" in row
     app.selectbox(key="suite_workload_period").select("2026.1").run()
     assert "suite_results" not in app.session_state and not result_downloads(app)
-    assert not any(box.label == "Professor para detalhar" for box in app.selectbox)
+    assert not any('class="vrac-workload"' in item.proto.body for item in app.get("html"))
 
 
 def test_empty_department_and_invalid_range_are_explicit_without_fake_results() -> None:

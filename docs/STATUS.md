@@ -1,3 +1,33 @@
+## Carga horária da disciplina e layout do anexo docente — 24/11/2026
+
+A versão 0.1.16 reúne essa atualização para a `main` do app online.
+
+Em **Docentes → Carga horária dos professores**, a tabela de Horas Reais segue
+a estrutura do anexo nominal. Os professores são agrupados por quadro e as
+disciplinas ficam recuadas sob a linha do docente. A tela reúne código, nome
+e turma na primeira coluna da subtabela. A identificação dos docentes usa
+os dados pseudonimizados da aplicação.
+
+O app e o anexo do PDF têm colunas distintas para **Carga horária da disciplina**
+e **CH Real na disciplina**. O lote atual informa a CH Real do docente por turma.
+A carga da disciplina está ausente. A documentação do modelo lista
+`CH_REAL_PROFESSOR_DISCIPLINA`, créditos, horas de extensão e a distância em
+`V_PLANEJAMENTO`. A confirmação de um campo de carga total na view física
+permanece com Matheus e a DSI. [Consulta de metadados da view](../sql/diagnostics/planejamento_colunas.sql).
+
+Arquivos alterados em `src/vrac` incluem o modelo de alocação, a projeção de
+carga, a tabela docente, o estilo institucional e o anexo em `pdf_slides.py`.
+O guia do PDF explica as duas medidas. Para abrir a demonstração local,
+execute `.\scripts\run-demo.cmd --memory`. Passaram 673 testes offline, com um
+teste de integração fora da seleção. Ruff, formatação e diff aprovados.
+Comando da suíte `.\.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider --basetemp=.cache/pytest-carga-disciplina-release`.
+A prévia sintética no Chrome e o anexo em PDF foram conferidos,
+inclusive em continuação de página, com zero, ausência e valores distintos.
+Na preparação da versão, três testes da tabela e do PDF passaram novamente.
+O lock foi conferido offline.
+Matheus/Talita ainda conferem o recorte com a fonte. Banco e hospedagem
+autenticada ficam fora dessa verificação offline.
+
 ## Pagantes x Bolsistas com dados do Supabase — 24/11/2026
 
 O lote agregado foi publicado e conferido no projeto da PoC. São 222 linhas

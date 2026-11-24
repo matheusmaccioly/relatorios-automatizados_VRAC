@@ -55,6 +55,7 @@ class AllocationRow:
     distance_hours: float | None = None
     extension_hours: float | None = None
     vacancies_offered: int | None = None
+    discipline_hours: float | None = None
 
 
 @dataclass(frozen=True, slots=True)

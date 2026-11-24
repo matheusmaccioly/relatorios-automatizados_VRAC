@@ -21,7 +21,13 @@ from reportlab.platypus import Paragraph, Table
 from vrac.analyses.academic import ANALYSIS_NAMES, PAYMENTS_KIND, ResultTable, Scalar, export_folder
 from vrac.analyses.academic_export import FILTER_LABELS
 from vrac.analyses.student_payments import LEVEL_SCOPE
-from vrac.analyses.workload_detail import DISCIPLINE_COLUMNS, NO_DISCIPLINES, workload_details
+from vrac.analyses.workload_detail import (
+    DISCIPLINE_COLUMNS,
+    DISCIPLINE_HOURS_NOTE,
+    NO_DISCIPLINES,
+    workload_details,
+    workload_value,
+)
 from vrac.branding import Branding
 from vrac.charts import PANELS_KEY
 from vrac.provenance import PAYMENTS_SOURCES
@@ -178,20 +184,20 @@ def render_slides(
         number = ParagraphStyle("amount", parent=body, alignment=TA_RIGHT)
         number_heading = ParagraphStyle("amount-heading", parent=header, alignment=TA_RIGHT)
 
-        def value_text(value: Scalar) -> str:
-            if value is None or value == "":
-                return "Ausente"
-            if isinstance(value, float):
-                return f"{value:g}".replace(".", ",")
-            return str(value)
-
         def cell(value: Scalar, style: ParagraphStyle = body) -> Paragraph:
-            return Paragraph(escape(value_text(value)), style)
+            return Paragraph(escape(workload_value(value)), style)
 
         def new_sheet(cadre: str, *, continued: bool = False) -> float:
             caption = "Disciplinas por professor" + (" · continuação" if continued else "")
             page("Anexo · Carga horária", caption)
-            return para(f"{cadre} · Semestre {semester}", 36, 435, width, 13, True) - 12
+            y = para(f"{cadre} · Semestre {semester}", 36, 435, width, 13, True)
+            if any(
+                discipline.discipline_hours is None
+                for teacher in by_cadre[cadre]
+                for discipline in teacher.disciplines
+            ):
+                y = para(DISCIPLINE_HOURS_NOTE, 36, y - 4, width, 10, ink="ink_soft")
+            return y - 12
 
         for index, (cadre, teachers) in enumerate(by_cadre.items()):
             y = new_sheet(cadre)
@@ -207,10 +213,11 @@ def render_slides(
                     ("Cobertura", teacher.coverage),
                 )
                 # Mesma margem da síntese, com a tabela de turmas recuada sob o professor.
-                summary = " · ".join(f"{label} {value_text(value)}" for label, value in values)
+                summary = " · ".join(f"{label} {workload_value(value)}" for label, value in values)
+                blanks = [""] * len(DISCIPLINE_COLUMNS)
                 rows = [
-                    [cell(f"{teacher.name} · {teacher.department}", heading), "", "", "", "", ""],
-                    [cell(summary), "", "", "", "", ""],
+                    [cell(f"{teacher.name} · {teacher.department}", heading), *blanks],
+                    [cell(summary), *blanks],
                 ]
                 style = [
                     ("SPAN", (0, 0), (-1, 0)),
@@ -247,11 +254,11 @@ def render_slides(
                         ]
                     )
                 else:
-                    rows.append(["", cell(NO_DISCIPLINES), "", "", "", ""])
+                    rows.append(["", cell(NO_DISCIPLINES), *blanks[:-1]])
                     style.append(("SPAN", (1, 2), (-1, 2)))
                 block = Table(
                     rows,
-                    colWidths=(28, 466, 70, 56, 150, 118),
+                    colWidths=(28, 365, 62, 58, 150, 120, 105),
                     style=style,
                     repeatRows=3 if teacher.disciplines else 2,
                     splitInRow=bool(teacher.disciplines),

@@ -52,7 +52,6 @@ from vrac.analyses.verification import (
     Status,
     VerificationSession,
 )
-from vrac.analyses.workload_detail import DISCIPLINE_COLUMNS, NO_DISCIPLINES, workload_details
 from vrac.branding import Branding
 from vrac.charts import academic_chart, render_png
 from vrac.demo_data import (
@@ -66,6 +65,7 @@ from vrac.faculty_presentation import (
     render_composition,
     render_faculty_details,
     render_faculty_metric,
+    render_workload_table,
 )
 from vrac.feedback import OVERVIEW_STATUS
 from vrac.feedback_ui import render_feedback
@@ -633,37 +633,6 @@ def _chart_card(
     return f"{export_folder(result.kind)}/grafico-{index + 1}.png", png
 
 
-def _workload_disciplines(result: CalculatedAnalysis, workload: ResultTable, *, key: str) -> None:
-    allocations = next((table for table in result.tables if table.key == "allocation_detail"), None)
-    details = workload_details(workload, allocations)
-    if not details:
-        return
-    index = st.selectbox(
-        "Professor para detalhar",
-        range(len(details)),
-        index=None,
-        format_func=lambda i: f"{details[i].name} · {details[i].department}",
-        key=key,
-    )
-    if index is None:
-        return
-    teacher = details[index]
-    with st.container(border=True):
-        st.markdown("**Disciplinas lecionadas**")
-        if teacher.disciplines:
-            _display(
-                ResultTable(
-                    "disciplines",
-                    "Disciplinas lecionadas",
-                    DISCIPLINE_COLUMNS,
-                    teacher.disciplines,
-                    "alocações por turma",
-                )
-            )
-        else:
-            st.info(NO_DISCIPLINES)
-
-
 def _render_result(
     result: CalculatedAnalysis,
     branding: Branding,
@@ -747,11 +716,11 @@ def _render_result(
     for table in tables:
         # Sem gráfico, a tabela é o próprio resultado e não fica escondida.
         with st.expander(table.title, expanded=not visible):
-            _display(table)
             if table.key == "workload":
-                _workload_disciplines(
-                    result, table, key=f"{prefix}_workload_teacher_{generated_at.isoformat()}"
-                )
+                allocations = next((t for t in result.tables if t.key == "allocation_detail"), None)
+                render_workload_table(table, allocations)
+            else:
+                _display(table)
             _table_download(
                 result,
                 table,
