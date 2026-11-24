@@ -19,7 +19,7 @@ from matplotlib import font_manager  # noqa: E402
 from matplotlib import pyplot as plt  # noqa: E402
 from matplotlib.figure import Figure  # noqa: E402
 
-from vrac.analyses.academic import chart_unit  # noqa: E402
+from vrac.analyses.academic import AnalysisKind, chart_unit  # noqa: E402
 from vrac.branding import Branding  # noqa: E402
 
 _REGISTERED: set[str] = set()
@@ -231,7 +231,9 @@ def academic_chart(
     xi = table.columns.index(specification.x)
     labels = [str(row[xi]) for row in table.rows]
     time = _time_axis(table, specification)
-    horizontal = _horizontal(specification, labels, time)
+    horizontal = specification.table == "real_hours_by_cadre" or _horizontal(
+        specification, labels, time
+    )
     parts = _parts(len(labels), time, horizontal)
     if len(parts) == 1:
         return _panel(result, specification, branding, table, time, horizontal, parts[0], None)
@@ -615,12 +617,21 @@ def _horizontal_bars(
     Pilha: um segmento por série, valor dentro do segmento quando cabe e total na ponta.
     """
     positions = range(len(labels))
-    axis.set_yticks(positions, [_wrap(label, 44) for label in labels], fontsize=10)
+    real_hours = specification.table == "real_hours_by_cadre"
+    if real_hours:
+        axis.set_ylabel(specification.x, family=family, fontsize=11)
+        ticks = [f"{label} h" if label != "ausente" else "Ausente" for label in labels]
+    else:
+        ticks = [_wrap(label, 44) for label in labels]
+    axis.set_yticks(positions, ticks, fontsize=10)
     if specification.kind == "stacked_bar":
         left = [0.0] * len(labels)
         scale = (largest if largest > 0 else 1) * 1.15
-        for index, name in enumerate(specification.series):
-            values = [0.0 if v != v else v for v in _series_values(table, name, rows)]
+        columns = [
+            np.nan_to_num(_series_values(table, name, rows)) for name in specification.series
+        ]
+        totals = np.sum(columns, axis=0)
+        for index, (name, values) in enumerate(zip(specification.series, columns, strict=True)):
             color = palette[index % len(palette)]
             axis.barh(
                 positions,
@@ -635,7 +646,11 @@ def _horizontal_bars(
             for position, (value, base) in enumerate(zip(values, left, strict=True)):
                 text = _number(value, percent)
                 # Largura útil aproximada do eixo: 6,5 polegadas; texto de 10 pt.
-                if value > 0 and value / scale * 6.5 * 72 >= len(text) * 6.2 + 4:
+                if (
+                    value > 0
+                    and (not real_hours or value != totals[position])
+                    and value / scale * 6.5 * 72 >= len(text) * 6.2 + 4
+                ):
                     axis.text(
                         base + value / 2,
                         position,
@@ -732,11 +747,15 @@ def _finish(
             text.set_family(family)
     for tick in (*axis.get_xticklabels(), *axis.get_yticklabels()):
         tick.set_family(family)
+    period = (
+        f"Semestre da carga {result.filters.workload_period}"
+        if result.kind == AnalysisKind.WORKLOAD
+        else f"{result.filters.first_period} a {result.filters.last_period}"
+    )
     figure.text(
         0.01,
         0.012,
-        f"{nature(result.source)} | {result.department} | "
-        f"{result.filters.first_period} a {result.filters.last_period}",
+        f"{nature(result.source)} | {result.department} | {period}",
         family=family,
         color=colors["black"],
         fontsize=8,

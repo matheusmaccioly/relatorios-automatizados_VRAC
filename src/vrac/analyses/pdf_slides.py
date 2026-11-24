@@ -1,7 +1,8 @@
-"""Apresentação executiva local: resultados e gráficos, sem tabelas de registros."""
+"""Síntese visual dos resultados e anexo de carga horária."""
 
 import csv
 import io
+from collections import defaultdict
 from datetime import datetime
 from xml.sax.saxutils import escape
 from zipfile import ZipFile
@@ -9,15 +10,17 @@ from zoneinfo import ZoneInfo
 
 from PIL import Image as PILImage
 from reportlab.lib.colors import HexColor
+from reportlab.lib.enums import TA_RIGHT
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen.canvas import Canvas
-from reportlab.platypus import Paragraph
+from reportlab.platypus import Paragraph, Table
 
-from vrac.analyses.academic import ANALYSIS_NAMES, export_folder
+from vrac.analyses.academic import ANALYSIS_NAMES, ResultTable, Scalar, export_folder
 from vrac.analyses.academic_export import FILTER_LABELS
+from vrac.analyses.workload_detail import DISCIPLINE_COLUMNS, NO_DISCIPLINES, workload_details
 from vrac.branding import Branding
 from vrac.charts import PANELS_KEY
 
@@ -151,6 +154,122 @@ def render_slides(
             height=h * ratio,
             mask="auto",
         )
+
+    def workload_appendix(result: dict) -> None:
+        tables = {
+            table["key"]: ResultTable(**table)
+            for table in result.get("tables", ())
+            if table["key"] in {"workload", "allocation_detail"}
+        }
+        workload = tables.get("workload")
+        if workload is None or not workload.rows:
+            return
+
+        by_cadre = defaultdict(list)
+        for teacher in workload_details(workload, tables.get("allocation_detail")):
+            by_cadre[teacher.cadre].append(teacher)
+        semester = result["filters"]["workload_period"]
+        width = 888
+        bottom = 47
+        body = ParagraphStyle("discipline", fontName=f"{family}-400", fontSize=11, leading=14)
+        header = ParagraphStyle("heading", parent=body, fontName=f"{family}-700")
+        heading = ParagraphStyle("teacher", parent=header, fontSize=14, leading=18)
+        number = ParagraphStyle("amount", parent=body, alignment=TA_RIGHT)
+        number_heading = ParagraphStyle("amount-heading", parent=header, alignment=TA_RIGHT)
+
+        def value_text(value: Scalar) -> str:
+            if value is None or value == "":
+                return "Ausente"
+            if isinstance(value, float):
+                return f"{value:g}".replace(".", ",")
+            return str(value)
+
+        def cell(value: Scalar, style: ParagraphStyle = body) -> Paragraph:
+            return Paragraph(escape(value_text(value)), style)
+
+        def new_sheet(cadre: str, *, continued: bool = False) -> float:
+            caption = "Disciplinas por professor" + (" · continuação" if continued else "")
+            page("Anexo · Carga horária", caption)
+            return para(f"{cadre} · Semestre {semester}", 36, 435, width, 13, True) - 12
+
+        for index, (cadre, teachers) in enumerate(by_cadre.items()):
+            y = new_sheet(cadre)
+            if index == 0:
+                canvas.bookmarkPage("workload-detail")
+                canvas.addOutlineEntry("Disciplinas por professor", "workload-detail")
+            for teacher in teachers:
+                values = (
+                    ("Categoria", teacher.category),
+                    ("Indicador de CH", teacher.indicator),
+                    ("Horas Reais no semestre", teacher.real_hours),
+                    ("CH Contratada", teacher.contracted_hours),
+                    ("Cobertura", teacher.coverage),
+                )
+                # Mesma margem da síntese, com a tabela de turmas recuada sob o professor.
+                summary = " · ".join(f"{label} {value_text(value)}" for label, value in values)
+                rows = [
+                    [cell(f"{teacher.name} · {teacher.department}", heading), "", "", "", "", ""],
+                    [cell(summary), "", "", "", "", ""],
+                ]
+                style = [
+                    ("SPAN", (0, 0), (-1, 0)),
+                    ("SPAN", (0, 1), (-1, 1)),
+                    ("BACKGROUND", (0, 0), (-1, 1), color("white")),
+                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                    ("TOPPADDING", (0, 0), (-1, -1), 4),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                ]
+                if teacher.disciplines:
+                    rows.append(
+                        [
+                            "",
+                            *(
+                                cell(label, header if i < 3 else number_heading)
+                                for i, label in enumerate(DISCIPLINE_COLUMNS)
+                            ),
+                        ]
+                    )
+                    rows.extend(
+                        [
+                            "",
+                            *(
+                                cell(value, body if i < 3 else number)
+                                for i, value in enumerate(discipline)
+                            ),
+                        ]
+                        for discipline in teacher.disciplines
+                    )
+                    style.extend(
+                        [
+                            ("BACKGROUND", (1, 2), (-1, 2), color("white")),
+                            ("LINEBELOW", (1, 2), (-1, -1), 0.4, color("line")),
+                        ]
+                    )
+                else:
+                    rows.append(["", cell(NO_DISCIPLINES), "", "", "", ""])
+                    style.append(("SPAN", (1, 2), (-1, 2)))
+                block = Table(
+                    rows,
+                    colWidths=(28, 466, 70, 56, 150, 118),
+                    style=style,
+                    repeatRows=3 if teacher.disciplines else 2,
+                    splitInRow=bool(teacher.disciplines),
+                )
+                while block is not None:
+                    # Reserve espaço para os cabeçalhos e pelo menos parte de uma turma.
+                    pieces = block.split(width, y - bottom) if y - bottom >= 100 else []
+                    if not pieces:
+                        y = new_sheet(cadre, continued=True)
+                        pieces = block.split(width, y - bottom)
+                    if not pieces:
+                        raise ValueError("O detalhe do professor excede o espaço da página.")
+                    part, *remaining = pieces
+                    _, height = part.wrap(width, y - bottom)
+                    part.drawOn(canvas, 36, y - height)
+                    y -= height + 10
+                    block = remaining[0] if remaining else None
+                    if block is not None:
+                        y = new_sheet(cadre, continued=True)
 
     context = manifest.get("context", {})
 
@@ -385,5 +504,7 @@ def render_slides(
                 kicker,
                 y - 12,
             )
+    if "R04" in included:
+        workload_appendix(analyses["R04"])
     canvas.save()
     return output.getvalue()

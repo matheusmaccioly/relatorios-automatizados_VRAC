@@ -331,7 +331,9 @@ def interactive_chart(result: CalculatedAnalysis, spec: ChartSpec, branding: Bra
         )
         return _theme(alt.layer(bars, guide, catcher).properties(height=height), branding)
     if spec.kind == "stacked_bar" and (
-        len(references) > 8 or any(len(str(value)) > 14 for value in references)
+        spec.table == "real_hours_by_cadre"
+        or len(references) > 8
+        or any(len(str(value)) > 14 for value in references)
     ):
         return _theme(_stacked_rows(records, spec, references, branding), branding)
     x = alt.X(
@@ -403,7 +405,7 @@ def _stacked_rows(
     import altair as alt
 
     colors = branding.tokens["colors"]
-    palette = list(branding.series)
+    palette = branding.chart_palette(spec.color_tokens)
     selection = alt.selection_point(fields=["Série"], bind="legend")
     # Os registros seguem iguais aos da tabela; a pilha é ordenada pelo nome da série.
     stack = sorted(spec.series)
@@ -419,7 +421,20 @@ def _stacked_rows(
             left += value
         totals.append({"Referência": reference, "Total": left, "Texto": _number_label(left)})
     largest = max((item["Total"] for item in totals), default=0) or 1
-    y = alt.Y("Referência:N", title=None, sort=references, axis=alt.Axis(labelLimit=LABEL_LIMIT))
+    hour_distribution = spec.table == "real_hours_by_cadre"
+    y = alt.Y(
+        "Referência:N",
+        title=spec.x if hour_distribution else None,
+        sort=references,
+        axis=alt.Axis(
+            labelLimit=LABEL_LIMIT,
+            **(
+                {"labelExpr": "datum.label === 'ausente' ? 'Ausente' : datum.label + ' h'"}
+                if hour_distribution
+                else {}
+            ),
+        ),
+    )
     bars = (
         alt.Chart(alt.Data(values=records))
         .mark_bar(size=BAR_THICKNESS, stroke=colors["white"], strokeWidth=1)

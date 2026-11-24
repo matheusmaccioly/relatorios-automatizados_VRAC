@@ -48,6 +48,7 @@ from vrac.analyses.verification import (
     Status,
     VerificationSession,
 )
+from vrac.analyses.workload_detail import DISCIPLINE_COLUMNS, NO_DISCIPLINES, workload_details
 from vrac.branding import Branding
 from vrac.charts import academic_chart, render_png
 from vrac.demo_data import (
@@ -540,7 +541,7 @@ def _visible_charts(result: CalculatedAnalysis) -> list[tuple[int, ChartSpec]]:
 def _full_width(result: CalculatedAnalysis, specification: ChartSpec) -> bool:
     if (
         specification.kind == "stacked_column"
-        or specification.table == "monthly_history"
+        or specification.table in {"monthly_history", "real_hours_by_cadre"}
         or (result.kind == SCHOLARSHIPS_KIND and specification.table == "ingresso")
     ):
         return True
@@ -572,6 +573,15 @@ def _chart_card(
             if result.kind == SCHOLARSHIPS_KIND:
                 info_button(
                     (table.note,) if table.note else (),
+                    key=f"{prefix}-{result.kind}-{index}",
+                    title="Como ler este gráfico",
+                )
+            elif specification.table == "real_hours_by_cadre":
+                info_button(
+                    (
+                        "Cada barra mostra o total de professores com aquele valor de Horas "
+                        "Reais. Os segmentos mostram os quadros.",
+                    ),
                     key=f"{prefix}-{result.kind}-{index}",
                     title="Como ler este gráfico",
                 )
@@ -611,6 +621,37 @@ def _chart_card(
             _display(table)
             _table_download(result, table, generated_at, export_context, key=csv_key)
     return f"{export_folder(result.kind)}/grafico-{index + 1}.png", png
+
+
+def _workload_disciplines(result: CalculatedAnalysis, workload: ResultTable, *, key: str) -> None:
+    allocations = next((table for table in result.tables if table.key == "allocation_detail"), None)
+    details = workload_details(workload, allocations)
+    if not details:
+        return
+    index = st.selectbox(
+        "Professor para detalhar",
+        range(len(details)),
+        index=None,
+        format_func=lambda i: f"{details[i].name} · {details[i].department}",
+        key=key,
+    )
+    if index is None:
+        return
+    teacher = details[index]
+    with st.container(border=True):
+        st.markdown("**Disciplinas lecionadas**")
+        if teacher.disciplines:
+            _display(
+                ResultTable(
+                    "disciplines",
+                    "Disciplinas lecionadas",
+                    DISCIPLINE_COLUMNS,
+                    teacher.disciplines,
+                    "alocações por turma",
+                )
+            )
+        else:
+            st.info(NO_DISCIPLINES)
 
 
 def _render_result(
@@ -697,6 +738,10 @@ def _render_result(
         # Sem gráfico, a tabela é o próprio resultado e não fica escondida.
         with st.expander(table.title, expanded=not visible):
             _display(table)
+            if table.key == "workload":
+                _workload_disciplines(
+                    result, table, key=f"{prefix}_workload_teacher_{generated_at.isoformat()}"
+                )
             _table_download(
                 result,
                 table,
@@ -907,6 +952,7 @@ def _analysis_title(code: str) -> str:
 EXPORT_NOTES = (
     "PDF: resultados, gráficos e textos em formato de apresentação, com o recorte e a "
     "origem dos dados na capa.",
+    "Carga horária inclui o anexo de disciplinas por professor, com nomes fictícios.",
     "ZIP: todas as tabelas (CSV), gráficos (PNG) e conferências, para quem precisa "
     "refazer ou conferir os números.",
     "Relatório completo: calcula todas as análises do mesmo departamento com o "

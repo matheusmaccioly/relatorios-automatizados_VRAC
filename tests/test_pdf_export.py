@@ -11,6 +11,7 @@ from pypdf import PdfReader
 from streamlit.testing.v1 import AppTest
 
 from vrac.analyses.academic import ANALYSIS_NAMES, AnalysisFilters, AnalysisKind, calculate
+from vrac.analyses.academic_data import AllocationRow, WorkloadRow
 from vrac.analyses.academic_export import report_zip
 from vrac.analyses.academic_fixture import load_fixture
 from vrac.analyses.export import detail_csv, summary_csv
@@ -96,6 +97,66 @@ def test_partial_package_is_rejected():
         report_pdf(report_zip((), datetime(2026, 11, 9, tzinfo=UTC)), load_branding())
 
 
+def test_workload_appendix_repeats_teacher_and_headers_without_exposing_ids():
+    source = load_fixture("SINT-A")
+    link = "TEST-ID-QUE-NAO-APARECE"
+    name = "Docente fictício A & B"
+    cadre = "COMPLEMENTAR TEMPO INTEGRAL"
+    workloads = (
+        WorkloadRow("SINT-A", link, 20261, name, cadre, "Categoria teste", 17, 20),
+        WorkloadRow("SINT-A", "OUTRO-ID", 20261, "Docente sem turmas", cadre, None, None, None),
+    )
+    courses = tuple(
+        AllocationRow(
+            "SINT-A",
+            "SINT-B",
+            link,
+            20261,
+            f"TESTE{i:02}",
+            f"T{i:02}",
+            0 if i == 0 else None if i == 1 else 2.5,
+            0 if i == 0 else None if i == 1 else 3,
+            None,
+            None,
+            level="GRA" if i % 2 == 0 else "POS",
+            discipline_name="Disciplina com nome comprido para conferir a quebra no anexo",
+        )
+        for i in range(43)
+    )
+    source = replace(
+        source,
+        workloads=workloads,
+        allocations=(
+            *courses,
+            replace(courses[0], semester=20262, discipline="SEMESTRE-FORA"),
+            replace(courses[0], department="SINT-B", discipline="DEPARTAMENTO-FORA"),
+        ),
+    )
+    result = calculate(AnalysisKind.WORKLOAD, source, AnalysisFilters("2024.1", "2026.2", "2026.1"))
+    package = report_zip((result,), datetime(2026, 11, 24, tzinfo=UTC))
+    reader = PdfReader(io.BytesIO(report_pdf(package, load_branding(), selected=("R04",))))
+    assert [entry.title for entry in reader.outline] == ["Disciplinas por professor"]
+    pages = reader.pages
+    chapter = [
+        page.extract_text() for page in pages if "Disciplinas por professor" in page.extract_text()
+    ]
+    teaching_pages = [page for page in chapter if "TESTE" in page]
+    assert len(teaching_pages) > 1
+    for page in teaching_pages:
+        assert name in page and "CH Real na disciplina" in page
+        assert "Semestre 2026.1" in page and "Indicador de CH Dentro do esperado" in page
+    text = " ".join(" ".join(chapter).split())
+    assert all(text.count(row.discipline) == 1 for row in courses)
+    assert "T00 GRA 0 0" in text
+    assert "T01 POS Ausente Ausente" in text
+    assert "T02 GRA 2,5 3" in text
+    assert "Sem disciplinas registradas para este professor" in text
+    assert all(
+        forbidden not in text
+        for forbidden in (link, "OUTRO-ID", "SEMESTRE-FORA", "DEPARTAMENTO-FORA")
+    )
+
+
 @pytest.mark.parametrize("selected", [("R01",), ("R06",), ("R06", "R02")])
 def test_selected_report_contains_only_requested_sections(selected):
     source = load_fixture("SINT-A")
@@ -116,6 +177,7 @@ def test_selected_report_contains_only_requested_sections(selected):
         ).pages
     )
     assert "Síntese visual" in text
+    assert "Disciplinas por professor" not in text
     for kind, name in ANALYSIS_NAMES.items():
         assert (f"Filtros e referências · {name}" in text) == (kind in selected)
     assert "R0" not in text

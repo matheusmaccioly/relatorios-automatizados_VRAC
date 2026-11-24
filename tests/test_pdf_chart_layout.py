@@ -12,6 +12,7 @@ from PIL import Image
 from pypdf import PdfReader
 
 from vrac.analyses.academic import (
+    REAL_HOURS_COLORS,
     AnalysisFilters,
     AnalysisKind,
     ChartSpec,
@@ -30,6 +31,7 @@ from vrac.charts import (
     chart_panels,
     render_png,
 )
+from vrac.web_charts import interactive_chart
 
 BRANDING = load_branding()
 FILTERS = AnalysisFilters("2024.1", "2026.2", "2026.1")
@@ -176,7 +178,7 @@ def test_functions_by_cadre_stack_sideways_with_segment_values_and_totals():
         plt.close(figure)
 
 
-def test_lines_with_several_series_label_every_point_in_the_series_colour():
+def test_real_hours_export_stacks_each_value_by_cadre_with_own_missing_category():
     workload = _results()[AnalysisKind.WORKLOAD]
     workload = _swap(
         workload,
@@ -184,18 +186,51 @@ def test_lines_with_several_series_label_every_point_in_the_series_colour():
         ("Horas Reais", *CADRES),
         [("0", 3, 11), ("4", 7, 0), ("8", 5, 13), ("ausente", 1, 2)],
     )
-    spec = ChartSpec("real_hours_by_cadre", "CH Real por quadro", "Horas Reais", CADRES)
+    spec = ChartSpec(
+        "real_hours_by_cadre",
+        "CH Real por quadro",
+        "Horas Reais",
+        CADRES,
+        "stacked_bar",
+        REAL_HOURS_COLORS,
+    )
     figure = academic_chart(workload, spec, BRANDING)
     try:
         axis = figure.axes[0]
-        # Todos os pontos das duas curvas têm o próprio valor, inclusive o zero observado.
-        assert sorted(_texts(figure)) == sorted(["3", "7", "5", "1", "11", "0", "13", "2"])
-        colours = {line.get_label(): line.get_color() for line in axis.lines}
-        by_text = {t.get_text(): t.get_color() for t in axis.texts}
-        assert by_text["7"] == colours[CADRES[0]] and by_text["13"] == colours[CADRES[1]]
-        assert colours[CADRES[0]] != colours[CADRES[1]]
+        assert not axis.lines
+        assert [t.get_text() for t in axis.get_yticklabels()] == ["0 h", "4 h", "8 h", "Ausente"]
+        assert [b.get_width() for b in axis.containers[0]] == [3, 7, 5, 1]
+        assert [b.get_width() for b in axis.containers[1]] == [11, 0, 13, 2]
+        assert [b.get_x() for b in axis.containers[1]] == [3, 7, 5, 1]
+        assert {"14", "7", "18", "3"} <= set(_texts(figure))
+        assert _texts(figure).count("7") == 1  # única série na categoria, só o total
+        assert "Semestre da carga 2026.1" in " ".join(t.get_text() for t in figure.texts)
+        assert axis.containers[0][0].get_facecolor() != axis.containers[1][0].get_facecolor()
+        assert [t.get_text() for t in axis.get_legend().get_texts()] == list(CADRES)
     finally:
         plt.close(figure)
+    bars = interactive_chart(workload, spec, BRANDING).to_dict()["layer"][0]
+    assert bars["mark"]["type"] == "bar"
+    assert bars["encoding"]["x"]["stack"] == "zero"
+    assert bars["encoding"]["color"]["scale"]["range"] == list(
+        BRANDING.chart_palette(REAL_HOURS_COLORS)
+    )
+
+
+def test_real_hours_export_paginates_long_distributions():
+    workload = _swap(
+        _results()[AnalysisKind.WORKLOAD],
+        "real_hours_by_cadre",
+        ("Horas Reais", *CADRES),
+        [(str(n), 1, 2) for n in range(13)],
+    )
+    spec = ChartSpec(
+        "real_hours_by_cadre", "CH Real por quadro", "Horas Reais", CADRES, "stacked_bar"
+    )
+    png = render_png(lambda: academic_chart(workload, spec, BRANDING))
+    with Image.open(io.BytesIO(png)) as image:
+        assert image.info[PANELS_KEY] == "2"
+        assert image.size == (1800, 1560)
 
 
 def _pdf(results, images):

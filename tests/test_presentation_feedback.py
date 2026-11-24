@@ -66,7 +66,7 @@ def test_funnel_counts_and_pdf_readability():
     text = " ".join(p.extract_text() for p in reader.pages)
     assert "09/11/2026 às 12h00" in text
     assert "85,7%" in text and "85,714285" not in text
-    assert "indicador" not in text.lower()
+    assert "Disciplinas por professor" in text and "Indicador de CH" in text
     assert "Snapshot:" not in text and "Origem e limitações" not in text
     assert all("DADOS SINTÉTICOS" in p.extract_text() for p in reader.pages)
 

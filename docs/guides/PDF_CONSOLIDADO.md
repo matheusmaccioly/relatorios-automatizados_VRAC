@@ -1,4 +1,23 @@
-**Revisão vigente de 09/11/2026:** o [feedback do PDF](FEEDBACK_PDF.md) substitui
+## Disciplinas por professor
+
+Em **Docentes → Carga horária**, calcule o recorte e abra **CH Real dos
+Professores em Disciplinas**. Selecione um professor para conferir as turmas
+do semestre, com disciplina, nível, CH Real na disciplina e vagas ocupadas.
+A CH por turma vem da alocação do docente. As Horas Reais do semestre vêm da
+fonte dedicada.
+
+O **Baixar PDF** e o **Relatório completo** incluem o anexo sempre que a
+seleção contém Carga horária e há professores no recorte. O anexo agrupa os
+professores por quadro. A tabela de disciplinas fica recuada sob o nome
+fictício e o Indicador de CH. O nome e o cabeçalho reaparecem quando as turmas
+do professor continuam na página seguinte.
+
+O gráfico de Horas Reais por quadro usa barras horizontais empilhadas na tela,
+no PNG e no PDF. Cada barra indica quantos professores têm aquele valor de
+Horas Reais. **0 h** e **Ausente** têm categorias próprias. Os downloads seguem
+o recorte e o acesso da sessão.
+
+**Revisão de 09/11/2026:** o [feedback do PDF](FEEDBACK_PDF.md) substitui
 as descrições abaixo sobre rastreabilidade no PDF e cenário de exemplo. O arquivo
 atual tem 30 páginas, resultados e gráficos, data em Brasília e filtros sem o anexo
 técnico. Os detalhes abaixo preservam o histórico de implementação.
@@ -15,7 +34,7 @@ O documento agora tem capa editorial, roteiro das análises escolhidas, cartões
 resultados e gráficos grandes. Cada resultado preserva valor, unidade e situação;
 ausente não vira zero. A R01 obtém seu total e narrativa do resumo CSV existente.
 R02–R06 usam métricas e narrativas do manifesto. Não há nova agregação nem IA.
-Listas nominais, alocações individuais e registros históricos não entram no PDF.
+O anexo de Carga horária acrescenta as disciplinas por professor, com nomes fictícios.
 Todas as tabelas continuam disponíveis no ZIP e na tela, sem alteração dos cálculos.
 Filtros aplicáveis, fontes, versões, snapshots e avisos estão nas páginas finais.
 

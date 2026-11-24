@@ -699,6 +699,7 @@ ALLOCATION_COLUMNS = (
     "Vagas OC",
     "Qtd. de Professores",
 )
+REAL_HOURS_COLORS = ("blue", "yellow_dark", "purple", "black", "red", "turquoise", "yellow")
 
 
 def calculate_workload(source: AcademicSource, filters: AnalysisFilters) -> CalculatedAnalysis:
@@ -777,8 +778,11 @@ def calculate_workload(source: AcademicSource, filters: AnalysisFilters) -> Calc
     detail.sort(key=lambda r: (r[6] is None, -(r[6] or 0), (r[1] or "").casefold(), r[0]))
     real_dist = Counter(_hours_label(r[6]) for r in detail)
     contract_dist = Counter(_hours_label(r[7]) for r in detail)
+    workload_keys = {(r.department, r.registration) for rows in grouped.values() for r in rows}
     allocations = [
-        r for r in source.allocations if r.semester == selected and r.registration in grouped
+        r
+        for r in source.allocations
+        if r.semester == selected and (r.department, r.registration) in workload_keys
     ]
     teachers: dict[tuple, set[str]] = defaultdict(set)
     for r in source.allocations:
@@ -897,7 +901,7 @@ def calculate_workload(source: AcademicSource, filters: AnalysisFilters) -> Calc
                 [(_hours_label(r[6]), r[3], r[0]) for r in detail],
                 lambda label: _number_order((label, 0)),
                 "professores",
-                "line",
+                "stacked_bar",
             ),
             _cadre_pivot(
                 "contract_hours_by_cadre",
@@ -912,6 +916,7 @@ def calculate_workload(source: AcademicSource, filters: AnalysisFilters) -> Calc
         tables += [table for table, _ in by_cadre]
         if len(by_cadre[0][1].series) > 1:
             charts = [chart for _, chart in by_cadre]
+            charts[1] = replace(charts[1], color_tokens=REAL_HOURS_COLORS)
             notes.append(
                 "Gráficos com uma série por quadro: o quadro da fonte de Horas Reais, o "
                 "mesmo que define o Indicador de CH. A soma dos quadros é o total do recorte."
@@ -944,7 +949,7 @@ def calculate_workload(source: AcademicSource, filters: AnalysisFilters) -> Calc
         status="Sem dados" if not grouped else "Parcial" if partial_hours else "Calculado",
         narrative=(
             f"Semestre {filters.workload_period}: professores em ordem decrescente de Horas "
-            "Reais. O detalhamento das turmas aparece em tabela separada."
+            "Reais. A tabela de cada professor mostra as disciplinas e turmas do recorte."
         ),
     )
 

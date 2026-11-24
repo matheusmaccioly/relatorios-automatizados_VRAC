@@ -6,6 +6,7 @@ import pytest
 from conftest import result_downloads
 from streamlit.testing.v1 import AppTest
 
+from vrac.analyses.workload_detail import DISCIPLINE_COLUMNS, workload_details
 from vrac.demo_data import DemoDataError
 
 APP = Path(__file__).resolve().parents[1] / "app.py"
@@ -50,8 +51,20 @@ def test_workload_period_invalidates_results_and_downloads() -> None:
     app = open_analysis("R04")
     app.button(key="suite_run").click().run()
     assert "suite_results" in app.session_state and app.get("download_button")
+    (workload_result,) = app.session_state["suite_results"]
+    tables = {table.key: table for table in workload_result.tables}
+    details = workload_details(tables["workload"], tables["allocation_detail"])
+    index = next(i for i, detail in enumerate(details) if detail.disciplines)
+    picker = next(box for box in app.selectbox if box.label == "Professor para detalhar")
+    picker.set_value(index).run()
+    assert not app.exception
+    shown = next(
+        frame.value for frame in app.dataframe if tuple(frame.value.columns) == DISCIPLINE_COLUMNS
+    )
+    assert len(shown) == len(details[index].disciplines)
     app.selectbox(key="suite_workload_period").select("2026.1").run()
     assert "suite_results" not in app.session_state and not result_downloads(app)
+    assert not any(box.label == "Professor para detalhar" for box in app.selectbox)
 
 
 def test_empty_department_and_invalid_range_are_explicit_without_fake_results() -> None:

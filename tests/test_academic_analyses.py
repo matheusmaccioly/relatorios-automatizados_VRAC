@@ -311,7 +311,7 @@ def test_workload_charts_split_teachers_by_cadre_and_keep_the_totals() -> None:
         "real_hours_by_cadre",
         "contract_hours_by_cadre",
     ]
-    assert [c.kind for c in result.charts] == ["grouped_bar", "line", "line"]
+    assert [c.kind for c in result.charts] == ["grouped_bar", "stacked_bar", "line"]
     for wide, narrow in (
         ("indicators_by_cadre", "indicators"),
         ("real_hours_by_cadre", "real_distribution"),
