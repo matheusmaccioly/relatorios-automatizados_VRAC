@@ -13,6 +13,7 @@ from vrac.analyses.student_payments import (
     read_payments,
 )
 from vrac.branding import Branding
+from vrac.db.institutional_payments import read_published_payments
 from vrac.db.institutional_students import FILTERS, load_options, periods
 from vrac.demo_data import DemoDataError
 from vrac.department_hierarchy import ALL_CENTERS, ALL_DEPARTMENTS, institutional_hierarchy
@@ -45,7 +46,7 @@ def _reset() -> None:
         st.session_state.pop(PREFIX + field, None)
 
 
-def render(path: Path, branding: Branding, *, active: bool) -> None:
+def render(path: Path | None, branding: Branding, *, active: bool) -> None:
     if not active:
         return
     try:
@@ -55,17 +56,19 @@ def render(path: Path, branding: Branding, *, active: bool) -> None:
         st.error(str(error))
 
 
-def _render(path: Path, branding: Branding) -> None:
+def _render(path: Path | None, branding: Branding) -> None:
     autorun = st.session_state.pop(PREFIX + "autorun", False)
     requested = st.session_state.pop(PREFIX + "department", ALL_DEPARTMENTS)
     access = load_options()
-    extract = read_payments(path)
+    extract = (
+        read_payments(path) if path is not None else read_published_payments(access.departments)
+    )
     allowed = extract.departments_for(access.departments)
     if not allowed:
         raise PaymentsError(
             "Nenhum recorte de Pagantes x Bolsistas está disponível para seu acesso."
         )
-    source = (access, extract.fingerprint)
+    source = (access, extract.source, extract.fingerprint)
     if st.session_state.get(PREFIX + "source") != source:
         clear()
         st.session_state[PREFIX + "source"] = source

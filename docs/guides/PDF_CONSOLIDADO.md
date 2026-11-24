@@ -25,14 +25,14 @@ Em **Alunos → Análise de Pagantes x Bolsistas**, calcule o recorte e use
 ingressantes com os totais de referência por semestre. A tabela de filtros
 registra Centro, Departamentos, Curso/Programa e o intervalo aplicado.
 
-O **Relatório completo** inclui a seção quando o extrato local está
-configurado na VM. Em **Início**, use **Gerar relatório completo**. Na tela
+O **Relatório completo** inclui a seção na origem institucional, com o lote
+publicado no Supabase. Em **Início**, use **Gerar relatório completo**. Na tela
 **Docentes → Relatório completo**, a seção aparece em **Análises no PDF**.
-Os dois caminhos usam a cobertura semestral do extrato para os departamentos
+Os dois caminhos usam a cobertura semestral da carga para os departamentos
 autorizados do recorte, com todos os cursos disponíveis.
 
 A exportação usa o modelo 16:9, a marca, as fontes e os cartões de gráfico
-do relatório existente. [Configuração da VM](ORIGENS_E_PUBLICACAO.md#pagantes-x-bolsistas-na-vm--versão-0112).
+do relatório existente. [Acesso e origem dos dados](ORIGENS_E_PUBLICACAO.md#pagantes-x-bolsistas).
 
 **Revisão de 09/11/2026:** o [feedback do PDF](FEEDBACK_PDF.md) substitui
 as descrições abaixo sobre rastreabilidade no PDF e cenário de exemplo. O arquivo

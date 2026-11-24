@@ -10,7 +10,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from vrac.analyses.academic import CalculatedAnalysis, ResultTable, export_folder
 from vrac.analyses.export import safe_cell
-from vrac.provenance import INSTITUTIONAL_SOURCE, is_institutional, nature
+from vrac.provenance import INSTITUTIONAL_SOURCE, PAYMENTS_SOURCES, is_institutional, nature
 
 FILTER_LABELS = {
     "first_period": "Semestre inicial",
@@ -121,9 +121,13 @@ def report_zip(
             raise ValueError("Origens não podem ser misturadas no mesmo pacote.")
         institutional = any(is_institutional(o) for o in origins)
         source_label = INSTITUTIONAL_SOURCE if institutional else ""
+        origin = "institucional_pseudonimizada" if institutional else "synthetic"
+        if origins and origins <= PAYMENTS_SOURCES:
+            source_label = next(iter(origins))
+            origin = "institucional_agregada"
         manifest = {
             "synthetic": not institutional,
-            "origin": "institucional_pseudonimizada" if institutional else "synthetic",
+            "origin": origin,
             "validity": nature(source_label),
             "generated_at_utc": generated_at.isoformat(),
             "context": dict(context or {}),

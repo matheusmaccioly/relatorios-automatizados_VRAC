@@ -23,10 +23,11 @@ from vrac.analyses.student_payments import (
 )
 from vrac.branding import load_branding
 from vrac.charts import academic_chart
+from vrac.db.institutional_payments import read_published_payments
 from vrac.db.institutional_students import StudentOptions
 from vrac.organisation_ui import OrganisationScope
-from vrac.provenance import INSTITUTIONAL_SOURCE
-from vrac.settings import DataMode, DemoSource, Settings
+from vrac.provenance import INSTITUTIONAL_SOURCE, SUPABASE_PAYMENTS_SOURCE
+from vrac.settings import DataMode, DemoSource, Environment, Settings
 from vrac.web_charts import interactive_chart
 
 
@@ -166,14 +167,56 @@ def test_course_extract_must_reconcile_to_direct_counts(extract_by_course):
         read_payments(extract_by_course)
 
 
+def _published(path, authorized):
+    extract = read_payments(path)
+    return {
+        "fingerprint": extract.fingerprint,
+        "rows": [
+            [dep, course, period, *row]
+            for (dep, course), values in extract.course_rows.items()
+            if dep in authorized
+            for period, row in values.items()
+        ],
+    }
+
+
+def test_remote_reader_checks_access_and_reuses_reconciled_counts(monkeypatch, extract_by_course):
+    authorized = ("ADM", "ECO")
+    payload = _published(extract_by_course, authorized)
+
+    def api(name, *, origin):
+        assert name == "vrac_pagantes_bolsistas" and origin == "institucional_agregada"
+        return payload
+
+    monkeypatch.setattr("vrac.db.institutional_payments._rpc", api)
+    extract = read_published_payments(authorized)
+    expected = read_payments(extract_by_course)
+    assert extract.departments_for((*authorized, "IND")) == authorized
+    assert extract.counts_for(authorized) == expected.counts_for(authorized)
+    assert extract.source == SUPABASE_PAYMENTS_SOURCE
+    with pytest.raises(PaymentsError, match="indisponível"):
+        read_published_payments(("ADM",))
+    payload["rows"].append(payload["rows"][0])
+    with pytest.raises(PaymentsError, match="indisponível"):
+        read_published_payments(authorized)
+
+
+@pytest.mark.parametrize("remote", [False, True])
 def test_ui_filters_departments_and_courses_and_clears_cached_results(
-    monkeypatch, extract_by_course
+    monkeypatch, extract_by_course, remote
 ):
     scope = ["ADM", "ECO", "IND"]
     monkeypatch.setattr(
         "vrac.student_payments_ui.load_options",
         lambda: StudentOptions("fixture", tuple(scope), 20251, 20261),
     )
+    path = f"Path({str(extract_by_course)!r})"
+    if remote:
+        path = "None"
+        monkeypatch.setattr(
+            "vrac.db.institutional_payments._rpc",
+            lambda *a, **k: _published(extract_by_course, scope),
+        )
     downloaded = {}
     original_download = academic_ui.download_button
 
@@ -188,7 +231,7 @@ def test_ui_filters_departments_and_courses_and_clears_cached_results(
 from pathlib import Path
 from vrac.branding import load_branding
 from vrac.student_payments_ui import render
-render(Path({str(extract_by_course)!r}), load_branding(), active=True)
+render({path}, load_branding(), active=True)
 """,
         default_timeout=60,
     ).run()
@@ -231,8 +274,9 @@ render(Path({str(extract_by_course)!r}), load_branding(), active=True)
 
 
 @pytest.mark.parametrize("allowed", [("ADM",), ("IND",)])
+@pytest.mark.parametrize("remote", [False, True])
 def test_complete_report_includes_payments_with_current_student_access(
-    monkeypatch, extract_by_course, allowed
+    monkeypatch, extract_by_course, allowed, remote
 ):
     fixture = load_fixture("SINT-A")
     source = replace(
@@ -248,13 +292,23 @@ def test_complete_report_includes_payments_with_current_student_access(
             AnalysisKind.STUDENTS, source, filters, "Análise Geral indisponível na fixture."
         ),
     )
-    monkeypatch.setenv("VRAC_PAGANTES_BOLSISTAS_TSV", str(extract_by_course))
-    monkeypatch.setattr("vrac.student_scholarships_ui.st.get_option", lambda _: "127.0.0.1")
+    if remote:
+        monkeypatch.setattr(
+            "vrac.db.institutional_payments._rpc",
+            lambda *a, **k: _published(extract_by_course, allowed),
+        )
+    else:
+        monkeypatch.setenv("VRAC_PAGANTES_BOLSISTAS_TSV", str(extract_by_course))
+        monkeypatch.setattr("vrac.student_scholarships_ui.st.get_option", lambda _: "127.0.0.1")
     monkeypatch.setattr(
         "vrac.db.institutional_students.load_options",
         lambda: StudentOptions("fixture", allowed, 20251, 20261),
     )
-    settings = Settings(data_mode=DataMode.PSEUDONYMIZED, demo_source=DemoSource.SUPABASE)
+    settings = Settings(
+        data_mode=DataMode.PSEUDONYMIZED,
+        demo_source=DemoSource.SUPABASE,
+        environment=Environment.PRODUCTION if remote else Environment.DEVELOPMENT,
+    )
     scope = OrganisationScope("CCS", "Todos", ("ADM", "ECO"))
     report = academic_ui.complete_report_pdf(settings, load_branding(), scope)
     reader = PdfReader(io.BytesIO(report))

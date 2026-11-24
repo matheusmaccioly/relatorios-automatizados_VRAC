@@ -12,13 +12,13 @@ from zipfile import ZipFile
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from vrac.analyses.academic import AnalysisFilters, AnalysisKind, calculate
+from vrac.analyses.academic import PAYMENTS_KIND, AnalysisFilters, AnalysisKind, calculate
 from vrac.analyses.academic_export import report_zip, table_csv
 from vrac.analyses.export import detail_csv
 from vrac.analyses.faculty_overview import OverviewFilters, compute_overview
 from vrac.authorization import authorize_data_access
 from vrac.db.institutional_faculty import adapt
-from vrac.provenance import INSTITUTIONAL_SOURCE
+from vrac.provenance import INSTITUTIONAL_SOURCE, SUPABASE_PAYMENTS_SOURCE
 from vrac.settings import DataMode, DemoSource, Settings
 from vrac.supabase_auth import SupabaseSession, session_scope, verify_session
 
@@ -243,6 +243,30 @@ def test_institutional_screen_calculates_without_synthetic_labels(monkeypatch, p
     monkeypatch.setenv("VRAC_DATA_MODE", "pseudonymized")
     session = identity(deepcopy(parts))
     verify_session(session)
+    faculty_rpc = session.client.rpc
+
+    def rpc(name, params=None):
+        if name == "vrac_alunos_options":
+            data = dict(
+                origin="institucional_pseudonimizada",
+                synthetic=False,
+                batch=BATCH,
+                departments=["IND"],
+                start=20261,
+                end=20262,
+            )
+        elif name == "vrac_pagantes_bolsistas":
+            data = dict(
+                origin="institucional_agregada",
+                synthetic=False,
+                fingerprint="a" * 64,
+                rows=[["IND", "Curso fictício", 20261, 7, None, 0, 7, 2, None, 0, 2]],
+            )
+        else:
+            return faculty_rpc(name, params)
+        return SimpleNamespace(execute=lambda: SimpleNamespace(data=data))
+
+    monkeypatch.setattr(session.client, "rpc", rpc)
     monkeypatch.setattr("vrac.auth_ui.require_login", lambda mode: session)
     app = AppTest.from_file(
         str(Path(__file__).resolve().parents[1] / "app.py"), default_timeout=30
@@ -273,7 +297,9 @@ def test_institutional_screen_calculates_without_synthetic_labels(monkeypatch, p
     assert not app.exception and not app.error
     assert app.session_state["vrac-view"] == "Início"
     results = captured["results"]
-    assert all(r.source == INSTITUTIONAL_SOURCE for r in results)
+    assert {r.source for r in results} == {INSTITUTIONAL_SOURCE, SUPABASE_PAYMENTS_SOURCE}
+    payments = next(r for r in results if r.kind == PAYMENTS_KIND)
+    assert payments.status == "Calculado" and payments.tables[0].rows[0][1] == 7
     assert next(r for r in results if r.kind == AnalysisKind.STUDENTS).status == "Bloqueado"
     with ZipFile(io.BytesIO(captured["zip"])) as archive:
         manifest = json.loads(archive.read("manifesto.json"))
@@ -282,6 +308,10 @@ def test_institutional_screen_calculates_without_synthetic_labels(monkeypatch, p
         assert "PSEUDONIMIZADOS" in archive.read("1-analise-geral-professores/resumo.csv").decode(
             "utf-8-sig"
         )
+    app.button(key=f"home_open_{PAYMENTS_KIND}").click().run()
+    app.button(key="student_payments_run").click().run()
+    assert not app.exception and not app.error
+    assert app.session_state["student_payments_result"][0].source == SUPABASE_PAYMENTS_SOURCE
 
 
 def test_source_switch_clears_results_files_and_feedback(monkeypatch, parts):

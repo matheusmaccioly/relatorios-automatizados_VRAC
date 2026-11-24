@@ -1,3 +1,38 @@
+## Pagantes x Bolsistas com dados do Supabase — 24/11/2026
+
+O lote agregado foi publicado e conferido no projeto da PoC. São 222 linhas
+por departamento, curso e semestre, com 7 departamentos e 24 semestres de
+2015.1 a 2026.2. A importação conciliou os 11 recortes de referência. A
+transação comparou as contagens e os valores linha a linha antes de publicar.
+A migração registrada é `20261124134426_vrac_pagantes_bolsistas`.
+
+A versão 0.1.15 abre **Alunos → Análise de Pagantes x Bolsistas** na origem
+institucional. A tela, o PDF do recorte e o relatório completo leem o lote
+publicado. O acesso usa a sessão e os departamentos de Alunos. Os filtros de
+Centro, Departamentos, Curso/Programa e semestre seguem o padrão existente.
+Os arquivos identificam a origem agregada. O Direito fica fora da cobertura
+deste lote. A VM também pode usar um extrato agregado configurado para conferência.
+[Uso e configuração](guides/ORIGENS_E_PUBLICACAO.md#pagantes-x-bolsistas).
+
+Arquivos principais: a migração e a prova de autorização em `supabase/`,
+`sql/payments_remote_*.sql`, `src/vrac/dev/payments_remote.py`,
+`src/vrac/db/institutional_payments.py` e os roteiros de Alunos e PDF.
+[Comandos de operação](operations/SUPABASE.md#carga-agregada-de-pagantes-x-bolsistas).
+No PostgreSQL local com Auth fictício, passaram isolamento de departamento,
+bloqueio de leitura anônima e de escrita, revogação de sessão, nulos e zeros,
+repetição da carga e rollback. O Advisor de segurança manteve o aviso existente
+de proteção de senhas no Auth, a ser avaliado pela DSI.
+
+Passaram 673 testes offline, incluindo a tela e o PDF com a origem agregada.
+Um teste de integração ficou fora da seleção. Ruff, formatação, lock offline e
+diff aprovados. Comando da suíte:
+`.\.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider --basetemp=.cache/pytest-pagantes-supabase-release`.
+
+Matheus e Talita conferem o acesso autenticado da versão hospedada e conciliam
+um recorte com o painel. A carga usa a autorização institucional vigente de
+Alunos. A sessão do agente executou as provas com dados fictícios no PostgreSQL
+local e a conferência da carga na PoC.
+
 ## Organização do Git e versão 0.1.14 — 24/11/2026
 
 A revisão de Horas Reais e disciplinas por professor já integrava a versão

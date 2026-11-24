@@ -57,7 +57,8 @@ def report_pdf(
             manifest.get("synthetic") is True
             or (
                 manifest.get("synthetic") is False
-                and manifest.get("origin") == "institucional_pseudonimizada"
+                and manifest.get("origin")
+                in {"institucional_pseudonimizada", "institucional_agregada"}
             )
         )
     ):

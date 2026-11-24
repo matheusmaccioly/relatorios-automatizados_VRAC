@@ -179,10 +179,10 @@ COMMIT;
     return metadata
 
 
-def apply_schema() -> None:
-    version, name = MIGRATION.stem.split("_", 1)
+def apply_schema(migration: Path = MIGRATION) -> None:
+    version, name = migration.stem.split("_", 1)
     version_sql = _literal(version)
-    body = MIGRATION.read_text(encoding="utf-8")
+    body = migration.read_text(encoding="utf-8")
     observed = remote_query(
         sql=f"""
  SELECT statements = ARRAY[{_literal(body)}] AS same

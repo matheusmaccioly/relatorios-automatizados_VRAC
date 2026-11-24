@@ -24,7 +24,7 @@ from vrac.analyses.student_payments import LEVEL_SCOPE
 from vrac.analyses.workload_detail import DISCIPLINE_COLUMNS, NO_DISCIPLINES, workload_details
 from vrac.branding import Branding
 from vrac.charts import PANELS_KEY
-from vrac.provenance import LOCAL_PAYMENTS_SOURCE
+from vrac.provenance import PAYMENTS_SOURCES
 
 
 def render_slides(
@@ -51,10 +51,8 @@ def render_slides(
     if manifest.get("synthetic") is False:
         sources = {analyses[kind].get("source") for kind in included}
         origin = "INSTITUCIONAL PSEUDONIMIZADA"
-        if LOCAL_PAYMENTS_SOURCE in sources:
-            origin = (
-                "INSTITUCIONAL AGREGADA" if sources == {LOCAL_PAYMENTS_SOURCE} else "INSTITUCIONAL"
-            )
+        if sources & PAYMENTS_SOURCES:
+            origin = "INSTITUCIONAL AGREGADA" if sources <= PAYMENTS_SOURCES else "INSTITUCIONAL"
         footer = f"{origin} · Acesso restrito · Validação pendente"
 
     def color(key: str):

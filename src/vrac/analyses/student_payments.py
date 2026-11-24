@@ -57,6 +57,7 @@ class PaymentsExtract:
     fingerprint: str
     rows: dict[str, PeriodCounts]
     course_rows: dict[tuple[str, str], PeriodCounts] = field(default_factory=dict)
+    source: str = LOCAL_PAYMENTS_SOURCE
 
     def departments_for(self, authorized: tuple[str, ...]) -> tuple[str, ...]:
         allowed = set(authorized)
@@ -226,7 +227,7 @@ def calculate_payments(
         "Calculado" if calculated else "Sem eventos no recorte",
         ", ".join(departments),
         AnalysisFilters(first, last, last, courses=courses),
-        LOCAL_PAYMENTS_SOURCE,
+        extract.source,
         extract.fingerprint[:12],
         extract.fingerprint,
         (),

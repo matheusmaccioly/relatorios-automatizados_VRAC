@@ -60,7 +60,7 @@ analítica ou visual.
 A configuração compartilhada usa `server.fileWatcherType=auto`, para observar
 mudanças nos módulos importados. Os atalhos locais podem continuar desativando
 essa observação por argumento de linha de comando. A versão do pacote nesta
-entrega é `0.1.14`, consistente em `pyproject.toml` e `uv.lock`.
+entrega é `0.1.15`, consistente em `pyproject.toml` e `uv.lock`.
 
 A [documentação de configuração do Streamlit](https://docs.streamlit.io/develop/api-reference/configuration/config.toml)
 explica que `none` desativa a observação de arquivos. A mudança no arquivo de
@@ -69,19 +69,22 @@ dependências aciona a resolução do ambiente conforme a
 Conferir o resultado no navegador; um push aceito sozinho não comprova atualização
 do aplicativo em execução.
 
-## Pagantes x Bolsistas na VM — versão 0.1.12
+## Pagantes x Bolsistas
 
 A tela **Alunos → Análise de Pagantes x Bolsistas** usa os filtros de Centro,
 Departamentos, Curso/Programa e semestres. Os gráficos de matriculados e de
 ingressantes empilham pagantes integrais, bolsistas integrais e bolsistas
 parciais. O total de referência aparece nos detalhes do gráfico e na tabela.
 
-Para usar a opção na VM, defina `VRAC_PAGANTES_BOLSISTAS_TSV` com o caminho do
-extrato agregado validado e execute `scripts\run-demo.cmd --supabase 8533`.
-A tela requer execução local vinculada ao loopback e sessão com acesso a Alunos.
-O preparador `scripts/prepare-pagantes-bolsistas.py` confere as contagens por
-curso com os totais da origem antes de gravar o extrato. A publicação da
-aplicação na hospedagem leva somente o código dessa análise.
+Na hospedagem, o app lê o lote publicado no Supabase com a sessão de Alunos.
+O lote guarda as contagens por departamento, curso e semestre. Os filtros
+oferecem a cobertura do lote nos departamentos autorizados.
+
+A VM pode consultar o mesmo lote com `scripts\run-demo.cmd --supabase 8533`.
+Para conferir um extrato antes da carga, defina `VRAC_PAGANTES_BOLSISTAS_TSV`
+com o caminho do TSV na VM e use o mesmo comando. Essa opção local exige
+sessão com acesso a Alunos e servidor vinculado ao loopback. O preparador
+`scripts/prepare-pagantes-bolsistas.py` concilia os cursos com os totais da origem.
 
 ## Análise Corrente de Bolsas — versão 0.1.11
 

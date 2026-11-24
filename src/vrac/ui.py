@@ -153,7 +153,7 @@ def _header(branding: Branding) -> None:
     marks = branding.tokens["marks"]
     with st.container(key="vrac-header"):
         st.html(
-            '<div class="vrac-marca" data-vrac-release="0.1.14">'
+            '<div class="vrac-marca" data-vrac-release="0.1.15">'
             f'<img src="{branding.logo_url}" alt="{marks["logo_alt"]}" '
             f'width="{marks["display_width"]}"><span class="sep" aria-hidden="true"></span>'
             '<span class="nome">Análises acadêmicas'
@@ -394,9 +394,7 @@ def _students_area(
 ) -> None:
     _area_intro(STUDENTS)
     if settings.data_mode == DataMode.PSEUDONYMIZED:
-        names = {item.code: item.name for item in (*STUDENTS.analyses, SCHOLARSHIPS)}
-        if payments_tsv is not None:
-            names[PAYMENTS.code] = PAYMENTS.name
+        names = {item.code: item.name for item in (*STUDENTS.analyses, SCHOLARSHIPS, PAYMENTS)}
         if st.session_state.get(STUDENTS_PICKER) not in names:
             st.session_state[STUDENTS_PICKER] = "R06"
         code = st.segmented_control(
@@ -412,7 +410,7 @@ def _students_area(
             _question(SCHOLARSHIPS.question, SCHOLARSHIPS.description)
             render_scholarships(scholarship_csv, branding, active=active)
             return
-        if code == PAYMENTS.code and payments_tsv is not None:
+        if code == PAYMENTS.code:
             from vrac.student_payments_ui import render as render_payments
 
             _question(PAYMENTS.question, PAYMENTS.description)
@@ -503,10 +501,9 @@ def _authorized_content(settings: Settings, branding: Branding, notice) -> None:
     notice.warning(nature(options.source))
     scholarship_csv = configured_csv(settings)
     payments_tsv = configured_extract(settings, "VRAC_PAGANTES_BOLSISTAS_TSV")
-    scholarships = settings.data_mode == DataMode.PSEUDONYMIZED
-    if not scholarships:
+    institutional = settings.data_mode == DataMode.PSEUDONYMIZED
+    if not institutional:
         clear_scholarships()
-    if payments_tsv is None:
         clear_payments()
 
     # Todas as abas são executadas para preservar os filtros ao navegar entre elas;
@@ -515,7 +512,7 @@ def _authorized_content(settings: Settings, branding: Branding, notice) -> None:
         VIEWS, key=VIEW_KEY, on_change="rerun"
     )
     with home_tab:
-        _home(settings, branding, scholarships=scholarships, payments=payments_tsv is not None)
+        _home(settings, branding, scholarships=institutional, payments=institutional)
     with faculty_tab:
         _faculty_area(settings, branding, options, active=bool(faculty_tab.open))
     with students_tab:

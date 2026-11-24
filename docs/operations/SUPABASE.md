@@ -144,3 +144,21 @@ Referências consultadas: [Auth por senha](https://supabase.com/docs/guides/auth
 [RLS](https://supabase.com/docs/guides/database/postgres/row-level-security),
 [mudanças da CLI v3](https://supabase.com/changelog/supabase-cli-v3) e
 [runtime de Edge Functions](https://supabase.com/docs/guides/functions).
+## Carga agregada de Pagantes x Bolsistas
+
+O operador usa a CLI autenticada para a PoC. A migração cria a leitura por
+curso, semestre e departamento, usando as permissões de Alunos. A carga
+reconfere os totais do TSV e publica o lote em uma única transação.
+
+```powershell
+$vracProject = 'uaauqyjbsqvfhepualur'
+$vracPaymentsFile = 'data/15_pagantes_bolsistas_por_curso.tsv'
+.\.venv\Scripts\python.exe -m vrac.dev.payments_remote schema --project-ref $vracProject --authorized-destination
+.\.venv\Scripts\python.exe -m vrac.dev.payments_remote publish --file $vracPaymentsFile --project-ref $vracProject --authorized-destination
+.\.venv\Scripts\python.exe -m vrac.dev.payments_remote verify --file $vracPaymentsFile --project-ref $vracProject --authorized-destination
+```
+
+Use o TSV reconciliado por curso. Uma repetição do mesmo arquivo preserva
+o lote e confere as linhas novamente. O resultado da verificação informa
+cobertura e confirmação da publicação. O teste `supabase/tests/pagantes_authorization.sql`
+requer PostgreSQL isolado com Auth fictício.

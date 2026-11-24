@@ -101,7 +101,9 @@ class StudentOptions:
     end: int
 
 
-def _rpc(name: str, params: dict | None = None) -> dict:
+def _rpc(
+    name: str, params: dict | None = None, *, origin: str = "institucional_pseudonimizada"
+) -> dict:
     try:
         session = current_session()
         if session.data_mode != DataMode.PSEUDONYMIZED:
@@ -110,7 +112,7 @@ def _rpc(name: str, params: dict | None = None) -> dict:
         if (
             not isinstance(data, dict)
             or data.get("synthetic") is not False
-            or data.get("origin") != "institucional_pseudonimizada"
+            or data.get("origin") != origin
         ):
             raise ValueError
         return data

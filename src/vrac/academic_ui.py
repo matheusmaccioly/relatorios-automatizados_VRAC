@@ -72,7 +72,12 @@ from vrac.feedback_ui import render_feedback
 from vrac.indicators import change_label
 from vrac.navigation import COMPLETE_CODES
 from vrac.organisation_ui import OrganisationScope, organisation_filters
-from vrac.provenance import LOCAL_PAYMENTS_SOURCE, is_institutional, nature
+from vrac.provenance import (
+    LOCAL_PAYMENTS_SOURCE,
+    SUPABASE_PAYMENTS_SOURCE,
+    is_institutional,
+    nature,
+)
 from vrac.settings import DemoSource, Settings
 from vrac.ui_kit import (
     card_header,
@@ -864,7 +869,7 @@ def _quality_csv(checks, source: AcademicSource, export_context: dict[str, str])
 
 
 def complete_report_pdf(settings: Settings, branding: Branding, scope: OrganisationScope) -> bytes:
-    """PDF do recorte inicial e da análise local de bolsas, quando habilitada."""
+    """PDF do recorte inicial com Pagantes x Bolsistas na origem institucional."""
     source = load_academic_source(settings, **scope.source_arguments)
     filters = default_filters(source)
     generated_at = datetime.now(UTC)
@@ -878,8 +883,8 @@ def complete_report_pdf(settings: Settings, branding: Branding, scope: Organisat
         "Atualização da fonte": "não disponível",
     }
     results = calculate_selected(COMPLETE_CODES, source, filters, scope)
-    if path := _configured_report_payments(settings, source):
-        results = (*results, _report_payments(path, scope))
+    if is_institutional(source.faculty.source):
+        results = (*results, _report_payments(_configured_report_payments(settings, source), scope))
     files: dict[str, bytes | Callable[[], bytes]] = {
         "conferencias-programadas.csv": _quality_csv(inspect_source(source), source, export_context)
     }
@@ -921,13 +926,16 @@ def _configured_report_payments(settings: Settings, source: AcademicSource) -> P
     return configured_extract(settings, "VRAC_PAGANTES_BOLSISTAS_TSV")
 
 
-def _report_payments(path: Path, scope: OrganisationScope) -> CalculatedAnalysis:
+def _report_payments(path: Path | None, scope: OrganisationScope) -> CalculatedAnalysis:
     """Consulta o escopo de Alunos em cada exportação e usa a cobertura do extrato."""
+    from vrac.db.institutional_payments import read_published_payments
     from vrac.db.institutional_students import load_options
 
     try:
         access = load_options()
-        extract = read_payments(path)
+        extract = (
+            read_payments(path) if path is not None else read_published_payments(access.departments)
+        )
         allowed = set(extract.departments_for(access.departments))
         departments = tuple(d for d in scope.departments if d in allowed)
         if not departments:
@@ -945,7 +953,7 @@ def _report_payments(path: Path, scope: OrganisationScope) -> CalculatedAnalysis
             status="Bloqueado",
             department="Indisponível",
             filters=AnalysisFilters("", "", ""),
-            source=LOCAL_PAYMENTS_SOURCE,
+            source=LOCAL_PAYMENTS_SOURCE if path is not None else SUPABASE_PAYMENTS_SOURCE,
             version="Não disponível",
             fingerprint="",
             metrics=(),
@@ -1278,8 +1286,10 @@ def workbench(
                 )
             )
 
-    payments_path = (
-        _configured_report_payments(settings, source) if kinds == set(COMPLETE_CODES) else None
+    full_report = kinds == set(COMPLETE_CODES)
+    payments_path = _configured_report_payments(settings, source) if full_report else None
+    payments_enabled = full_report and (
+        payments_path is not None or is_institutional(source.faculty.source)
     )
 
     def package(include: tuple[str, ...] | None = None) -> bytes:
@@ -1291,7 +1301,7 @@ def workbench(
 
         packaged_results = tuple(r for r in results if include is None or r.kind in include)
         pngs = {name: build() for name, build in images.items() if included(name)}
-        if payments_path is not None and include is not None and PAYMENTS_KIND in include:
+        if payments_enabled and include is not None and PAYMENTS_KIND in include:
             payments = _report_payments(payments_path, scope)
             packaged_results = (*packaged_results, payments)
             pngs.update(_report_pngs((payments,), branding, export_context))
@@ -1316,7 +1326,7 @@ def workbench(
         available=(
             *(("R01",) if show_overview else ()),
             *(str(r.kind) for r in results),
-            *((PAYMENTS_KIND,) if payments_path is not None else ()),
+            *((PAYMENTS_KIND,) if payments_enabled else ()),
         ),
         package=package,
         branding=branding,
