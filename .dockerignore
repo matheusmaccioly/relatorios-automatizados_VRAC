@@ -8,6 +8,7 @@ supabase/.branches
 venv
 .tools
 .cache
+*.cachepytest-*
 __pycache__
 **/__pycache__
 *.py[cod]
@@ -81,3 +82,6 @@ docs/EVIDENCIAS_PAINEIS_VRAC.local.json
 /docs/guides/ALUNOS_INSTITUCIONAIS.md
 /docs/operations/SUPABASE_ALUNOS_CSV.md
 /sql/release_students_poc.sql
+
+relatorios-nominais.local
+/docs/historico-operacional.local/

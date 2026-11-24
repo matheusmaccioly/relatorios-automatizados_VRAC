@@ -100,14 +100,8 @@ Desktop.ini
 /scripts/prepare-academic-analyses.local.py
 sql/query-professores-0alunos.sql
 sql/query-turma-professores-0alunos.sql
-UsersmatheusacciolyDocumentsGitHubrelatorios-automatizados_VRAC.cachepytest-docentes-final-20261103-b/test_bundle_records_provenance0/dictionary.md
-UsersmatheusacciolyDocumentsGitHubrelatorios-automatizados_VRAC.cachepytest-docentes-final-20261103-b/test_bundle_records_provenance0/bundle/01-seed.sql
-UsersmatheusacciolyDocumentsGitHubrelatorios-automatizados_VRAC.cachepytest-docentes-final-20261103-b/test_bundle_records_provenance0/bundle/manifest.json
-UsersmatheusacciolyDocumentsGitHubrelatorios-automatizados_VRAC.cachepytest-docentes-final-20261103-b/test_dictionary_preserves_name0/dictionary.md
-UsersmatheusacciolyDocumentsGitHubrelatorios-automatizados_VRAC.cachepytest-docentes-final-20261103-b/test_runtime_rejects_tampered_0/dictionary.md
-UsersmatheusacciolyDocumentsGitHubrelatorios-automatizados_VRAC.cachepytest-docentes-final-20261103-b/test_runtime_rejects_tampered_0/bundle/01-seed.sql
-UsersmatheusacciolyDocumentsGitHubrelatorios-automatizados_VRAC.cachepytest-docentes-final-20261103-b/test_runtime_rejects_tampered_0/bundle/02-check.sql
-UsersmatheusacciolyDocumentsGitHubrelatorios-automatizados_VRAC.cachepytest-docentes-final-20261103-b/test_runtime_rejects_tampered_0/bundle/manifest.json
+# Temporários do pytest criados na raiz por caminhos de teste do Windows.
+/*.cachepytest-*/
 sql/SQLQuery15.sql
 sql/SQLQuery11.sql
 sql/SQLQuery14.sql
@@ -145,3 +139,7 @@ docs/references/DEM_Situação Acadêmica_Junho 2026.pptx (1)_8932.pdf
 
 # Liberação com IDs de lote; uso operacional local.
 /sql/release_v2_poc.sql
+
+# Demanda local com dados nominais (relatórios por departamento); nunca versionar.
+/relatorios-nominais.local/
+/docs/historico-operacional.local/
