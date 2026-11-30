@@ -1,3 +1,293 @@
+## Conferência do PDF completo com o recorte das telas — 30/11/2026
+
+Tela, PNG e PDF usam os mesmos modelos de gráfico. O PDF inclui os cartões
+de valor único do Panorama, os totais dos grupos de Comparação e a contagem
+de vínculos sem Horas Reais informadas. A capa identifica o departamento.
+Os filtros ao final são os efetivamente aplicados em cada análise, sem
+duplicar o departamento. O relatório completo usa os filtros iniciais das
+telas para o departamento escolhido no Início. Filtros personalizados
+acompanham a exportação individual.
+
+O consolidado em Todos requer o agregado correspondente do extrato de
+Pagantes. Se o recorte solicitado não existe no extrato, o PDF indica a
+indisponibilidade. A verificação local cobre a falta do extrato, um extrato
+sem o agregado Todos e outro com esse agregado.
+
+Foram renderizadas e conferidas as 33 páginas de Todos e as 21 de ADM,
+incluindo capa, gráficos, contexto e anexo de turmas. Os títulos, legendas,
+cartões e filtros extraídos dos PDFs conferem com o modelo das telas. Os
+PNGs de cada tela conferem byte a byte com o ZIP do mesmo recorte. Build,
+checagem de tipos, 16 testes offline e verificação via Multi-Zones passaram.
+O ambiente local continua com o lote fictício do Caio. Validação no SQL
+Server e revisão por Matheus e Talita seguem pendentes.
+
+## Comparação dos gráficos do Next.js com o Streamlit — 30/11/2026
+
+As oito análises foram comparadas com suas definições no Streamlit. O
+Panorama ganhou a distribuição por departamento, em linhas com matrícula,
+e usa o cartão de valor quando há uma categoria só. Comparação mantém as
+barras agrupadas horizontais na tela e verticais no PDF. O Histórico mantém
+linhas de totais e gráficos empilhados por quadro conforme a cobertura e
+a extensão do recorte. Carga horária usa a variante de um ou vários quadros,
+incluindo barras centralizadas de horas no primeiro caso. Gratificações
+empilha por função e quadro apenas quando há vários quadros no recorte.
+
+A Análise Geral de Alunos usa as legendas das quatro séries do Streamlit e
+inclui o gráfico do último semestre do fluxo sintético quando há mais de um
+curso com resultados no recorte. Bolsas conserva os três gráficos de
+referência, com cursos ordenados por registros e categorias de ingresso
+distintas. Os dois gráficos de Pagantes mostram o total de referência acima
+da pilha, sem incorporá-lo aos segmentos nem à escala.
+
+Build, checagem de tipos, 16 testes offline e verificação das oito análises
+via Multi-Zones passaram. Foram conferidos recortes de um e vários quadros,
+de um e vários cursos, e os PDFs e downloads com o lote fictício do Caio.
+Histórico por quadro e Pagantes também foram verificados com amostras
+fictícias separadas. O ambiente local foi reiniciado com o lote do Caio.
+O Indicador de CH do Panorama aguarda vínculo validado entre fontes.
+Formados aguarda a definição sobre FO. A revisão com Matheus e Talita e o
+teste no SQL Server seguem pendentes.
+
+## Revisão das análises e exportações do Next.js — 30/11/2026
+
+A Análise Geral de Alunos e as cinco páginas de Docentes exibem os gráficos
+que já estavam definidos nos relatórios. Pagantes exibe os dois gráficos
+empilhados quando o extrato está configurado. Bolsas, Alunos e Docentes usam
+o mesmo painel de gráfico, com tabela recolhível e PNG do recorte. O PDF
+individual está visível também em Geral de Alunos. Os PNGs e CSVs têm nomes
+distintos. O ZIP inclui os PNGs dos gráficos. O PDF de Comparação registra
+os quadros e categorias aplicados a cada grupo.
+
+Build, checagem de tipos, 15 testes offline e a verificação via Multi-Zones
+passaram. A verificação percorreu o Início e as oito análises, incluindo
+Pagantes com e sem um TSV fictício preparado para o teste. No navegador foi
+conferida a mudança de período em Geral de Alunos e a tabela do gráfico.
+Em 2026.2, a tabela mostrou 32 matriculados e 11 bolsistas, com Formados
+sem cobertura. Os dois gráficos foram conferidos também no PDF.
+
+O ambiente local permanece com a base fictícia do Caio. Aguarda-se o
+extrato de Pagantes, a definição sobre o código FO em Formados, a revisão
+com Matheus e Talita e a validação no SQL Server.
+
+## Identidade visual de Bolsas na tela e nas exportações — 30/11/2026
+
+A Análise Corrente de Bolsas usa os mesmos cartões, painéis, botões e tabelas
+das demais análises. O desenho dos eixos, escalas, valores e legendas agora é
+compartilhado entre a tela, o PDF vetorial e os PNGs. O PNG usa a moldura
+dos demais downloads, com faixa amarela e identificação dos dados fictícios.
+As três visualizações e seus recortes seguem a definição anterior.
+
+Conferidos no navegador os três painéis e a tabela de matrículas. Conferidos
+o PDF de Bolsas, os três PNGs e uma amostra do consolidado de ADM. Build,
+tipos, 15 testes offline e verificação via Multi-Zones passaram. O ambiente
+local usa o lote fictício do Caio. Revisão com Matheus, Talita e o responsável
+pela marca, além da validação no SQL Server, seguem pendentes.
+
+## Três gráficos da Análise Corrente de Bolsas — 30/11/2026
+
+A tela e o PDF exibem, na ordem das imagens de referência, bolsas por forma
+de ingresso e curso/programa em colunas empilhadas, matrículas com bolsa
+em barra horizontal empilhada e bolsas por faixa percentual em barras
+horizontais. Cada gráfico da tela tem unidade, tabela recolhível e download
+PNG. O ZIP inclui os três PNGs e os CSVs do recorte. Faixas com zero ficam
+fora do gráfico e disponíveis no CSV. A legenda segue as categorias do recorte.
+
+Build, tipos, 15 testes offline e verificação de tela e downloads via
+Multi-Zones passaram. A tela foi conferida no navegador e o PDF foi
+renderizado no recorte fictício de 2026.2. O ambiente permanece local.
+Revisão de leitura com Matheus e Talita e validação no SQL Server pendentes.
+
+## Layout compacto e formatação uniforme dos gráficos no PDF — 30/11/2026
+
+O relatório agrupa indicadores e gráficos da mesma análise quando a página
+tem espaço. Barras simples, barras agrupadas, gráficos empilhados e linhas
+seguem os tipos e as legendas do relatório de referência. Títulos, fontes,
+espaçamento e eixos usam o mesmo padrão. Nos três gráficos de Carga horária,
+cada quadro mantém a mesma cor.
+
+O relatório de ADM ficou com 23 páginas. Conferidos visualmente o recorte
+de ADM e os modelos de Histórico por quadro e Pagantes com amostras fictícias
+separadas. Build, tipos, 15 testes offline e verificação via Multi-Zones
+passaram. O ambiente local foi reiniciado com a base fictícia do Caio.
+Revisões com Matheus, Talita e o responsável pela marca seguem pendentes,
+assim como a validação no SQL Server.
+
+## Gráficos do PDF de ADM alinhados ao relatório de referência — 30/11/2026
+
+O PDF anexado de ADM orientou o desenho das páginas de gráficos, com grade,
+unidades, valores anotados, numeração e faixas semestrais nas séries mensais.
+O Panorama ganhou gráficos separados de quadro e categoria funcional. O
+Histórico distingue totais de pessoas e presenças por quadro. Gratificações
+usa séries por quadro, e Pagantes exibe o total de referência acima da pilha.
+O indicador de CH do cadastro atual segue indisponível no Panorama e o
+indicador por semestre permanece na análise de Carga horária.
+
+Conferidas as 29 páginas de ADM com os dados fictícios do Caio. Os gráficos
+de Histórico por quadro e de Pagantes foram conferidos com amostras
+fictícias separadas, pois o lote disponível não cobre esses resultados.
+Build, tipos, 15 testes offline e verificação via Multi-Zones passaram.
+Ambiente local reiniciado. Revisão de Matheus e Talita, validação da marca
+e teste no SQL Server seguem pendentes com os responsáveis.
+
+## Modelos de gráficos do Streamlit no PDF do Next.js — 30/11/2026
+
+Os gráficos voltaram a seguir as especificações por análise. Histórico,
+Gratificações e Alunos usam linhas nas séries temporais; a comparação usa
+barras agrupadas e um gráfico de participação quando o percentual está
+disponível. Carga horária usa as distribuições existentes de indicador,
+Horas Reais e CH Contratada. Bolsas usa barras empilhadas no recorte e por
+forma de ingresso. Em Pagantes, as colunas empilhadas têm um marcador
+separado para o total de referência. Ausências nas séries ficam como lacunas.
+
+PDF consolidado de 34 páginas e PDF filtrado de ADM conferidos visualmente.
+As colunas de Pagantes também foram conferidas com um extrato de teste
+independente, pois o lote do Caio ainda aguarda essa fonte. Build, checagem
+de tipos, 15 testes offline e verificação via Multi-Zones passaram. Matheus e
+Talita podem revisar os gráficos na aplicação local. A revisão de marca e a
+validação no SQL Server permanecem pendentes com os responsáveis.
+
+## PDF do Ambiente de Análises Acadêmicas — 30/11/2026
+
+O PDF do Next.js recupera o formato 16:9 do Streamlit, com capa editorial,
+roteiro no relatório completo, cartões de indicadores, gráficos vetoriais,
+filtros e observações. O anexo de carga horária agrupa turmas por quadro e
+docente e repete cabeçalhos nas continuações. As demais tabelas detalhadas
+ficam disponíveis na aplicação e nas exportações CSV e ZIP.
+
+Build, checagem de tipos, 14 testes offline e a verificação via Multi-Zones
+passaram. Todas as 25 páginas do consolidado fictício foram renderizadas e
+conferidas visualmente. Também foi conferido o PDF filtrado de ADM em 2026.2,
+com 6 vínculos, 2.036 Horas Reais e o anexo de turmas. Pagantes × Bolsistas
+continua aguardando fonte fictícia própria. Matheus e Talita podem revisar a
+leitura do novo PDF. A revisão institucional da marca e a validação no SQL
+Server seguem pendentes com os responsáveis. Sem acesso a dados reais.
+
+## Fluxo de consulta do Ambiente de Análises Acadêmicas — 30/11/2026
+
+Os formulários avisam quando o recorte foi alterado, validam o intervalo
+antes do envio e levam aos resultados depois de aplicar. O recorte aplicado
+fica disponível junto dos downloads. Em Docentes, o centro restringe os
+departamentos. Em Alunos, as opções acadêmicas acompanham o recorte,
+as opções de bolsa acompanham o semestre e os filtros adicionais podem
+ser recolhidos. Em tela estreita há um atalho de volta aos filtros.
+
+Conferidos no navegador a troca de competência e semestre em Bolsas,
+a troca de centro e o CSV filtrado de ADM, o retorno aos filtros no
+celular e o bloqueio de intervalo invertido no Histórico. Os indicadores
+continuam a usar as regras e fontes documentadas nas análises. Build,
+checagem de tipos, 14 testes e verificação local via Multi-Zones passaram.
+
+## Interface do Ambiente de Análises Acadêmicas — 30/11/2026
+
+O novo nome aparece no Início, no cabeçalho, na aba do navegador e nos novos
+PDFs e PNGs. O Início organiza os atalhos por área e oferece acesso direto
+ao relatório completo. Docentes e Alunos têm navegação própria com indicação
+da análise ativa. As exportações de Docentes ficam juntas no cabeçalho dos
+resultados e os indicadores receberam destaque visual.
+
+A interface foi conferida no navegador em tela larga e estreita com dados
+fictícios, incluindo um recorte do CTC. Os 13 testes, o build, a checagem de
+tipos e a verificação local via Multi-Zones passaram.
+[Execução local](../web/README.md)
+
+## Alunos, relatórios e Multi-Zones em Next.js — 30/11/2026
+
+O Início reúne Docentes, Alunos e o relatório completo. Alunos tem séries
+semestrais e por curso, Análise Corrente de Bolsas e importação de extrato
+agregado para Pagantes × Bolsistas. O lote fictício `ce22d45` fornece 40
+cadastros, 196 registros acadêmicos e 42 movimentos de bolsa. Formados fica
+sem valor até Caio confirmar o tratamento de FO diante da regra FR/TD.
+Pagantes × Bolsistas aguarda o extrato próprio do Caio. O fluxo com
+extrato foi testado com um TSV de contrato separado do lote.
+
+O PDF inclui gráficos, tabelas, recorte e anexo docente. Os ZIPs incluem
+CSVs, PNGs e contexto. A validação local passou em duas aplicações Next.js
+com `rewrites`, com testes offline, compilação, rotas, filtros, arquivos de
+marca, CSV, PNG, ZIP e PDF. No recorte inicial de 2026.2, a Análise Geral
+mostrou 32 matriculados e 11 bolsistas. Em Bolsas, com todos os níveis,
+são 36 matrículas, 12 com bolsa e 36 movimentos entre elas.
+
+Homologação institucional pendente. Caio e DBA confirmam campos, fontes
+e SQL Server. A DSI fornece o portal e o contrato de sessão e autorização.
+Gustavo aprova o acesso, e Talita e Matheus validam os indicadores antes
+da publicação. [Execução e verificação local](../web/README.md)
+
+## Carga horária de Docentes em Next.js — 30/11/2026
+
+A análise em `/vrac/docentes/carga-horaria` traz Horas Reais, CH Contratada,
+Indicador de CH e detalhe por turma. O recorte usa centro, departamento de
+alocação, semestre, quadro da fonte de horas, categoria e situação do
+cadastro. Os CSVs de docentes e turmas repetem os filtros aplicados.
+O lote fictício `ce22d45` traz 48 registros de carga e 84 registros de
+planejamento em dois semestres. Build e dez testes offline passaram.
+A conferência HTTP em ADM 2026.2 confirmou 6 vínculos ativos, 2.036 Horas
+Reais, 2.160 horas contratadas no CSV e 12 linhas de turma. Os créditos
+e a CH Real na disciplina seguem separados conforme D-040. A integração com SQL Server e a
+conferência institucional da unidade e das faixas ficam para quando Caio
+orientar. [Execução com a amostra](../web/README.md)
+
+## Gratificações e funções em Next.js — 30/11/2026
+
+A análise em `/vrac/docentes/gratificacoes` apresenta vínculos distintos,
+registros de gratificação e a indicação de dupla função do cadastro atual.
+Há recortes por gratificação, departamento de alocação, competência e
+quadro, com CSV do resumo, dos lançamentos e da comparação por vínculo.
+A amostra fictícia do Caio (`ce22d45`) traz 80 lançamentos e permite a
+execução local em arquivo. Build e oito testes offline passaram. A
+conferência HTTP confirmou 7 vínculos ativos com 70 registros, 2 vínculos
+com dupla função, os CSVs filtrados de INF e a rejeição de intervalo
+invertido. Atos e vigências dependem de fonte própria.
+A validação do SQL Server fica para o direcionamento do Caio.
+[Execução com a amostra](../web/README.md)
+
+## Histórico de Docentes em Next.js — 30/11/2026
+
+O histórico em `/vrac/docentes/historico` mostra pessoas distintas por
+competência e semestre, cobertura e CSV. O recorte usa departamento histórico,
+intervalo e categoria. O quadro seleciona uma série adicional. A amostra
+do Caio (`ce22d45`) tem 240 linhas, dez competências e apenas o lote 1.
+Mantidas as regras de elegibilidade do Streamlit. Build e sete testes
+offline passaram. A verificação HTTP confirmou os totais de cobertura na
+tela e a distinção entre outubro com zero e novembro sem dados no CSV.
+A validação da fonte SQL fica para o direcionamento do Caio.
+[Execução com a amostra](../web/README.md)
+
+## Comparação entre grupos de quadro em Next.js — 30/11/2026
+
+A comparação por departamento usa dois grupos de quadro e categoria sobre
+o mesmo recorte. A tela informa vínculos de cada grupo e a interseção. A
+participação segue a regra de inclusão entre grupos do Streamlit. O CSV
+reaplica os filtros do resultado.
+
+O desenvolvimento segue com um modo explícito de amostra fictícia em
+arquivo. A conferência HTTP com a projeção local do lote `ce22d45` confirmou
+22 vínculos ativos no Panorama, 6 na tabela e no CSV do recorte INF e rejeição
+de quadro inexistente. Build e seis testes offline aprovados. A validação
+com SQL Server aguarda direcionamento do Caio. [Execução local](../web/README.md)
+
+## Primeira tela de Docentes em Next.js — 30/11/2026
+
+A zona local em `web/` traz a composição do cadastro docente com filtros de
+Centro, Departamento, Quadro e Situação, tabela e CSV por recorte. O adaptador
+usa a projeção de quatro campos de `vrac.vw_docentes_cadastro` da base de teste
+do Caio. O acesso usa uma credencial de leitura e TLS com validação de
+certificado. [Execução e verificação](../web/README.md)
+
+A compilação, a checagem de tipos e os quatro testes do módulo passaram. Com
+as linhas do cadastro fictício fornecidas a um driver simulado durante o
+teste, a tela e o CSV reproduziram a referência Python (22 vínculos ativos,
+24 em todas as situações). Também foram conferidos os filtros no navegador,
+o download do CSV, o recorte vazio e o encaminhamento por um proxy local.
+
+A integração com o motor SQL Server continua pendente. O diagnóstico do
+ambiente em 30/11/2026 encontrou Docker ausente, WSL e Plataforma de Máquina
+Virtual desabilitados na VM Windows e erro 740 do DISM por falta de
+elevação. O Windows convidado não detectou as extensões de virtualização.
+A instalação depende do administrador do host e do Windows convidado, ou
+de um ambiente Docker autorizado. Os quatro testes offline foram repetidos
+com sucesso. [Roteiro da validação ponta a ponta](../web/README.md#validar-de-ponta-a-ponta-com-o-sql-server-fictício)
+A leitura de dados institucionais e a publicação ficam para a homologação.
+
 ## Anexo docente no branding e coluna de Créditos — 24/11/2026
 
 O anexo **Disciplinas por professor** do PDF segue o desenho da tabela da tela.
