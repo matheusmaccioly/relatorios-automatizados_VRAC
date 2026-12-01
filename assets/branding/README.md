@@ -34,19 +34,11 @@ constituir um manual completo. [Referências e divergências](guidelines/README.
 5. Registrar a revisão da aplicação com Matheus e o responsável institucional pela
    identidade visual antes de declarar conformidade.
 
-Os valores em `tokens.toml` agora são consumidos por `src/vrac/branding.py`.
-O exemplo permanece apenas documental. Após alterar tokens ou arquivos selecionados,
-sincronizar os arquivos web e reiniciar a demonstração:
-
-```powershell
-.\.venv\Scripts\python.exe scripts/sync-branding.py
-.\scripts\run-demo.cmd
-```
-
-O script gera `.streamlit/config.toml` e copia seis pesos de fontes e a marca em uso,
-sem alterações, para `static/branding/`. Essa pasta pública deve conter somente esses recursos web,
-nunca fontes de dados, documentos internos ou configurações privadas. Nenhum CDN,
-Google Fonts ou download de fontes é usado pela interface.
+O Next.js copia as fontes e a marca selecionadas de `static/branding/` para
+`web/public/vrac/branding/` ao iniciar o desenvolvimento ou gerar o build.
+Mantenha em `static/branding/` somente os recursos web aprovados. O tema
+Streamlit e as instruções para sincronizá-lo estão na branch
+`codex/streamlit-legado`.
 
 ## Regra para o desenvolvimento
 

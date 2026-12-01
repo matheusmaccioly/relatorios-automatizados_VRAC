@@ -1,3 +1,14 @@
+## Organização das branches — 01/12/2026
+
+- A versão Streamlit foi preservada no commit `038c28d` da branch
+  `codex/streamlit-legado`. A `main` passa a usar o Next.js em `web/`.
+- A entrada e os arquivos de execução do Streamlit ficam na branch legada.
+  Os materiais de marca, o histórico e as referências de análises seguem
+  disponíveis no repositório.
+- Passaram os 51 testes, a checagem de tipos, o build de produção e a
+  verificação local com amostras fictícias pelo portal Multi-Zones.
+
+
 ## Validação do container Linux com dados fictícios — 01/12/2026
 
 - Imagem construída e executada numa VM Linux local `amd64`, com Docker
