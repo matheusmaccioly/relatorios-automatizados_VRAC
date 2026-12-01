@@ -2,10 +2,12 @@ import "server-only";
 
 import PDFDocument from "pdfkit";
 import { join } from "node:path";
+import { setImmediate } from "node:timers/promises";
 import { chartSeries, platformName, reportColor as color } from "./branding";
 import { chartText as format, reportCharts, type ReportChart } from "./report-charts";
 import { facultySemester } from "./faculty-history";
 import { chartRowHeight, chartPlotHeight, drawChartPlot, isHorizontalChart, type ChartPainter } from "./report-chart-plot";
+import { drawPdfLogo } from "./report-pdf-branding";
 import { scholarshipIndicators } from "./scholarship-charts";
 import type { AnalysisReport, Cell } from "./student-analyses";
 
@@ -20,10 +22,20 @@ const bodyEnd = 486;
 export async function reportPdf(reports: AnalysisReport[], department?: string): Promise<Buffer> {
   const doc = new PDFDocument({ size: [pageWidth, pageHeight], margin: 0, autoFirstPage: false,
     info: { Title: `${platformName} | Síntese visual dos resultados`, Subject: "Demonstração com dados fictícios" } });
-  const chunks: Buffer[] = [];
+  let bytes = Buffer.allocUnsafe(64 * 1024);
+  let length = 0;
   const done = new Promise<Buffer>((resolve, reject) => {
-    doc.on("data", (chunk: Buffer) => chunks.push(chunk));
-    doc.on("end", () => resolve(Buffer.concat(chunks)));
+    doc.on("data", (chunk: Buffer) => {
+      const nextLength = length + chunk.length;
+      if (nextLength > bytes.length) {
+        const expanded = Buffer.allocUnsafe(Math.max(nextLength, bytes.length * 2));
+        bytes.copy(expanded, 0, 0, length);
+        bytes = expanded;
+      }
+      chunk.copy(bytes, length);
+      length = nextLength;
+    });
+    doc.on("end", () => resolve(bytes.subarray(0, length)));
     doc.on("error", reject);
   });
   doc.registerFont("Regular", asset("RethinkSans-Regular.ttf"));
@@ -61,7 +73,7 @@ export async function reportPdf(reports: AnalysisReport[], department?: string):
   write("Resultados consolidados e gráficos", 60, 328, 495, 19, "Editorial");
   write(consolidated ? `${reports.length} análises neste relatório` : area(reports[0]), 60, 378, 495, 15, "Bold");
   write("Tabelas detalhadas disponíveis na aplicação e no ZIP.", 60, 426, 490, 13);
-  doc.image(asset("_puc_rio-H_mono_abr_rgb_23-10-18.png"), 620, 138, { fit: [245, 104], valign: "center" });
+  await drawPdfLogo(doc);
   write("Origem dos dados", 630, 267, 280, 12, "Editorial");
   write("Demonstração com dados fictícios", 630, 290, 280, 18, "Bold");
   if (consolidated) write(`Departamento: ${department || "Todos"}`, 630, 345, 280, 13, "Bold");
@@ -88,8 +100,10 @@ export async function reportPdf(reports: AnalysisReport[], department?: string):
   const chartHeight = (chart: ReportChart, rows: number) => chart.singleValue ? 88 : chartTitleHeight + chartPlotHeight(chart, rows, plotWidth);
   const painter: ChartPainter = {
     rect,
-    line(x, y, x2, y2, stroke, thickness) {
+    line(x, y, x2, y2, stroke, thickness, pattern) {
+      if (pattern) doc.dash(pattern[0], { space: pattern[1] });
       doc.lineWidth(thickness).strokeColor(stroke).moveTo(x, y).lineTo(x2, y2).stroke();
+      if (pattern) doc.undash();
     },
     dot(x, y, radius, fill) {
       doc.circle(x, y, radius).fill(fill);
@@ -236,62 +250,102 @@ export async function reportPdf(reports: AnalysisReport[], department?: string):
       rows.push(row);
       byGroup.set(row[2], rows);
     }
+    type GridCell = { text: string; height: number; singleLine: boolean };
+    function gridColumns(widths: number[], header = false) {
+      return {
+        widths,
+        totalWidth: widths.reduce((total, column) => total + column, 0),
+        font: header ? "Bold" : "Regular",
+        size: header ? 10 : 11,
+        measurements: widths.map(() => new Map<Cell, GridCell>()),
+      };
+    }
     const facultyWidths = [131, 90, 155, 157, 100, 112, 143];
     const classWidths = [351, 130, 77, 75, 116, 117];
+    const facultyColumns = gridColumns(facultyWidths);
+    const classColumns = gridColumns(classWidths);
+    function measureGrid(values: Cell[], columns: ReturnType<typeof gridColumns>) {
+      doc.font(columns.font).fontSize(columns.size);
+      const lineHeight = doc.currentLineHeight(true);
+      let height = 23;
+      const cells = values.map((value, i) => {
+        const measurements = columns.measurements[i];
+        let cell = measurements.get(value);
+        if (!cell) {
+          const text = format(value);
+          const height = doc.heightOfString(text, { width: columns.widths[i] - 16 });
+          // PDFKit pode substituir hifens suaves ou interpretar quebras explícitas.
+          const singleLine = Math.abs(height - lineHeight) < 1e-6 && !/[\n\r\v\f\u0085\u00ad\u2028\u2029]/u.test(text);
+          cell = { text, height, singleLine };
+          if (measurements.size < 128) measurements.set(value, cell);
+        }
+        height = Math.max(height, cell.height + 10);
+        return cell;
+      });
+      return { cells, columns, height };
+    }
+    const facultyHeader = measureGrid(
+      ["Vínculo fictício", "Alocação", "Categoria funcional", "Indicador de CH", "Horas Reais", "CH Contratada", "Cobertura"],
+      gridColumns(facultyWidths, true),
+    );
+    const classHeader = measureGrid(
+      ["Disciplina e turma", "Oferta", "Nível", "Créditos", "CH na disciplina", "Vagas ocupadas"],
+      gridColumns(classWidths, true),
+    );
     let y = bodyEnd;
-    function grid(values: Cell[], widths: number[], x: number, fill: string, header = false, draw = true) {
-      const size = header ? 10 : 11;
-      doc.font(header ? "Bold" : "Regular").fontSize(size);
-      const height = Math.max(23, ...values.map((value, i) => doc.heightOfString(format(value), { width: widths[i] - 16 }) + 10));
-      if (!draw) return height;
-      rect(x, y, widths.reduce((a, b) => a + b), height, fill);
-      for (const [i, value] of values.entries()) {
-        write(format(value), x + 8, y + 4, widths[i] - 16, size, header ? "Bold" : "Regular");
-        x += widths[i];
+    function grid({ columns, cells, height }: ReturnType<typeof measureGrid>, x: number, fill: string) {
+      rect(x, y, columns.totalWidth, height, fill);
+      for (const [i, cell] of cells.entries()) {
+        const width = columns.widths[i];
+        if (cell.singleLine) {
+          doc.font(columns.font).fontSize(columns.size).fillColor(color.ink)
+            .text(cell.text, x + 8, y + 4, { lineBreak: false });
+        } else {
+          write(cell.text, x + 8, y + 4, width - 16, columns.size, columns.font);
+        }
+        x += width;
       }
       y += height;
-      return height;
     }
     function groupHeading(group: Cell, continuation = false) {
       write(`${format(group)}${continuation ? " · Continuação" : ""}`, left, y, width, 16, "Bold");
       y += 28;
-      grid(["Vínculo fictício", "Alocação", "Categoria funcional", "Indicador de CH", "Horas Reais", "CH Contratada", "Cobertura"], facultyWidths, left, color.yellow, true);
+      grid(facultyHeader, left, color.yellow);
     }
-    function appendixPage(continuation = false) {
+    async function appendixPage(continuation = false) {
       page(continuation ? "Anexo · Carga horária · Continuação" : "Anexo · Carga horária", "Turmas por docente");
       y = bodyTop;
+      if (pageNumber % 64 === 0) await setImmediate();
     }
     for (const [group, people] of byGroup) {
-      if (y + 155 > bodyEnd) appendixPage(y !== bodyEnd);
+      if (y + 155 > bodyEnd) await appendixPage(y !== bodyEnd);
       groupHeading(group);
       for (const person of people) {
         const [id, allocation, , category, real, contracted, indicator, coverage] = person;
-        const summary = [id, allocation, category, indicator, real, contracted, coverage];
+        const summary = measureGrid([id, allocation, category, indicator, real, contracted, coverage], facultyColumns);
         const courses = (byFaculty.get(id) ?? []).filter((row) => row[1] !== null || row[2] !== "Sem turmas registradas");
         const courseCells = courses.map((row) => [[row[2], row[3] && `Turma ${row[3]}`].filter(Boolean).join(" · "), row[1], ...row.slice(4)]);
-        const courseHeader = ["Disciplina e turma", "Oferta", "Nível", "Créditos", "CH na disciplina", "Vagas ocupadas"];
-        const overviewHeight = grid(summary, facultyWidths, left, color.paleYellow, false, false);
-        const headerHeight = grid(courseHeader, classWidths, 58, color.neutral, true, false);
-        const firstCourseHeight = courseCells[0] ? grid(courseCells[0], classWidths, 58, color.white, false, false) : 25;
-        if (y + overviewHeight + headerHeight + firstCourseHeight > bodyEnd) {
-          appendixPage(true);
+        const firstCourse = courseCells[0] ? measureGrid(courseCells[0], classColumns) : undefined;
+        if (y + summary.height + classHeader.height + (firstCourse?.height ?? 25) > bodyEnd) {
+          await appendixPage(true);
           groupHeading(group, true);
         }
-        grid(summary, facultyWidths, left, color.paleYellow);
+        grid(summary, left, color.paleYellow);
         if (!courseCells.length) {
           write("Sem turmas registradas", 66, y + 5, 830, 11);
           y += 31;
           continue;
         }
-        grid(courseHeader, classWidths, 58, color.neutral, true);
+        grid(classHeader, 58, color.neutral);
         for (const [index, row] of courseCells.entries()) {
-          if (y + grid(row, classWidths, 58, color.white, false, false) > bodyEnd) {
-            appendixPage(true);
+          const course = index === 0 && firstCourse ? firstCourse : measureGrid(row, classColumns);
+          if (y + course.height > bodyEnd) {
+            await appendixPage(true);
             groupHeading(group, true);
-            grid(summary, facultyWidths, left, color.paleYellow);
-            grid(courseHeader, classWidths, 58, color.neutral, true);
+            grid(summary, left, color.paleYellow);
+            grid(classHeader, 58, color.neutral);
           }
-          grid(row, classWidths, 58, index % 2 === 0 ? color.white : color.paper);
+          grid(course, 58, index % 2 === 0 ? color.white : color.paper);
         }
         y += 9;
       }

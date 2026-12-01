@@ -87,28 +87,10 @@ function orderedUnique(values: string[]): string[] {
   return [...new Set(values)].sort(collator.compare);
 }
 
-export function computeFacultyOverview(
-  register: readonly FacultyRegisterRow[],
+export function resolveFacultyFilters(
+  options: FacultyOptions,
   selected: Partial<FacultyFilters>,
-): FacultyOverview {
-  const faculty = register.flatMap((row) => {
-    const quadro = row.quadro?.trim();
-    if (!quadro || !isFacultyCadre(quadro)) return [];
-    const departamento = row.departamento.trim() || "Não informado";
-    const centro = centerByDepartment.get(departamento) ?? unknownCenter;
-    const situacao = row.situacao?.trim() || "Não informada";
-    return [{ ...row, centro, departamento, quadro, situacao }];
-  });
-
-  const options: FacultyOptions = {
-    centros: orderedUnique(faculty.map((row) => row.centro)),
-    departamentos: orderedUnique(faculty.map((row) => row.departamento)).map((departamento) => ({
-      centro: centerByDepartment.get(departamento) ?? unknownCenter,
-      departamento,
-    })),
-    quadros: orderedUnique(faculty.map((row) => row.quadro)),
-    situacoes: orderedUnique(faculty.map((row) => row.situacao)),
-  };
+): FacultyFilters {
   const filters: FacultyFilters = {
     centro: selected.centro ?? "",
     departamento: selected.departamento ?? "",
@@ -129,6 +111,43 @@ export function computeFacultyOverview(
       throw new FacultyInputError(`Selecione um valor disponível para ${labels[field]}.`);
     }
   }
+  return filters;
+}
+
+export function prepareFacultyOverview(register: readonly FacultyRegisterRow[]) {
+  const faculty = register.flatMap((row) => {
+    const quadro = row.quadro?.trim();
+    if (!quadro || !isFacultyCadre(quadro)) return [];
+    const departamento = row.departamento.trim() || "Não informado";
+    const centro = centerByDepartment.get(departamento) ?? unknownCenter;
+    const situacao = row.situacao?.trim() || "Não informada";
+    return [{ ...row, centro, departamento, quadro, situacao }];
+  });
+
+  const options: FacultyOptions = {
+    centros: orderedUnique(faculty.map((row) => row.centro)),
+    departamentos: orderedUnique(faculty.map((row) => row.departamento)).map((departamento) => ({
+      centro: centerByDepartment.get(departamento) ?? unknownCenter,
+      departamento,
+    })),
+    quadros: orderedUnique(faculty.map((row) => row.quadro)),
+    situacoes: orderedUnique(faculty.map((row) => row.situacao)),
+  };
+  return { faculty, options, categoryAvailable: register.some((row) => row.categoria !== undefined) };
+}
+
+export function computeFacultyOverview(
+  register: readonly FacultyRegisterRow[],
+  selected: Partial<FacultyFilters>,
+): FacultyOverview {
+  const sample = prepareFacultyOverview(register);
+  return computeFacultyOverviewForScope(sample, resolveFacultyFilters(sample.options, selected));
+}
+
+export function computeFacultyOverviewForScope(
+  { faculty, options, categoryAvailable }: ReturnType<typeof prepareFacultyOverview>,
+  filters: FacultyFilters,
+): FacultyOverview {
 
   const total = new Set<string>();
   const departmentRows = new Map<string, number>();
@@ -177,8 +196,7 @@ export function computeFacultyOverview(
   const byDepartment = [...departmentRows].sort(byVolume);
   const byCadre = Array.from(cadreLinks, ([label, links]): [string, number] => [label, links.size]).sort(byVolume);
   const byCategory = [...categoryRows].sort(byVolume);
-  return { filters, options, rows, totalVinculos: total.size, notices, byDepartment, byCadre, byCategory,
-    categoryAvailable: register.some((row) => row.categoria !== undefined) };
+  return { filters, options, rows, totalVinculos: total.size, notices, byDepartment, byCadre, byCategory, categoryAvailable };
 }
 
 export function csvCell(value: string | number): string {

@@ -24,10 +24,7 @@ function people(rows: HistoryRow[], cadre?: string) {
   return new Set(rows.filter((row) => !cadre || row.quadro === cadre).map((row) => row.pessoaId)).size;
 }
 
-export function computeFacultyHistory(source: HistoryRow[], raw: FilterInput) {
-  const { departamento = "", quadro = "" } = parseFacultyFilters({
-    departamento: raw.departamento, quadro: raw.quadro,
-  });
+export function prepareFacultyHistory(source: HistoryRow[]) {
   const rows = source.filter((row) => monthPattern.test(row.competencia));
   const departments = sorted(rows.map((row) => row.departamento));
   const coveredPeriods = sorted(rows.map((row) => facultySemester(row.competencia)));
@@ -39,6 +36,15 @@ export function computeFacultyHistory(source: HistoryRow[], raw: FilterInput) {
     }
   }
   const categories = sorted(rows.flatMap((row) => row.categoria ? [row.categoria] : []));
+  return { rows, options: { departments, cadres, categories, periods } };
+}
+
+export function facultyHistoryCacheScope(
+  { options: { departments, categories, periods } }: ReturnType<typeof prepareFacultyHistory>, raw: FilterInput,
+) {
+  const { departamento = "", quadro = "" } = parseFacultyFilters({
+    departamento: raw.departamento, quadro: raw.quadro,
+  });
   function selected(field: string, options: string[], fallback = "") {
     const value = raw[field] ?? fallback;
     if (typeof value !== "string" || (value !== "" && !options.includes(value))) {
@@ -53,6 +59,21 @@ export function computeFacultyHistory(source: HistoryRow[], raw: FilterInput) {
       (quadro && !cadres.includes(quadro))) {
     throw new FacultyInputError("Confira o departamento, o quadro e o intervalo selecionado.");
   }
+  const scope = { departamento, quadro, categoria, inicio, fim };
+  return { key: JSON.stringify(scope), scope };
+}
+
+export function computeFacultyHistory(source: HistoryRow[], raw: FilterInput) {
+  const prepared = prepareFacultyHistory(source);
+  const { scope } = facultyHistoryCacheScope(prepared, raw);
+  return computePreparedFacultyHistory(prepared, scope);
+}
+
+export function computePreparedFacultyHistory(
+  { rows, options }: ReturnType<typeof prepareFacultyHistory>,
+  filters: ReturnType<typeof facultyHistoryCacheScope>["scope"],
+) {
+  const { departamento, quadro, categoria, inicio, fim } = filters;
   const scoped = rows.filter((row) => !departamento || row.departamento === departamento);
   const observed = new Map<string, HistoryRow[]>();
   for (const row of scoped) {
@@ -67,7 +88,7 @@ export function computeFacultyHistory(source: HistoryRow[], raw: FilterInput) {
     facultySemester(row.competencia) >= inicio && facultySemester(row.competencia) <= fim)
     .map((row) => row.quadro!));
   const presences = (members: HistoryRow[], covered: boolean) => reportCadres.map((cadre) => covered ? people(members, cadre) : null);
-  const table = periods.filter((period) => period >= inicio && period <= fim).map((period) => {
+  const table = options.periods.filter((period) => period >= inicio && period <= fim).map((period) => {
     const first = period.endsWith(".1") ? 1 : 8;
     const expected = first === 1 ? 7 : 5;
     const allMembers: HistoryRow[] = [];
@@ -94,13 +115,7 @@ export function computeFacultyHistory(source: HistoryRow[], raw: FilterInput) {
       presences: presences(allMembers, present > 0),
     };
   });
-  const query = new URLSearchParams({ departamento, quadro, categoria, inicio, fim });
-  return {
-    filters: { departamento, quadro, categoria, inicio, fim },
-    options: { departments, cadres, categories, periods },
-    table, reportCadres,
-    query: query.toString(),
-  };
+  return { filters, options, table, reportCadres, query: new URLSearchParams(filters).toString() };
 }
 
 export function facultyHistoryCsv(result: ReturnType<typeof computeFacultyHistory>) {

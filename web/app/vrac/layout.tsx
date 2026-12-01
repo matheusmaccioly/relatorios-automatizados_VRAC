@@ -2,6 +2,8 @@ import Image from "next/image";
 import type { ReactNode } from "react";
 import { platformName } from "../../lib/branding";
 import { PrimaryNavigation } from "./navigation";
+import { ReportDownloads } from "./report-downloads";
+import { isDemo } from "../../lib/vrac-auth";
 
 export default function VracLayout({ children }: { children: ReactNode }) {
   return (
@@ -15,9 +17,12 @@ export default function VracLayout({ children }: { children: ReactNode }) {
             <span>{platformName}</span>
           </a>
           <PrimaryNavigation />
+          {!isDemo() && <form action="/vrac/auth/sair" method="post">
+            <button type="submit" className="button button-secondary">Sair</button>
+          </form>}
         </div>
       </header>
-      {children}
+      <ReportDownloads>{children}</ReportDownloads>
     </>
   );
 }

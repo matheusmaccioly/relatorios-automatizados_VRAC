@@ -180,7 +180,7 @@ test("carga horária usa a fonte dedicada, distingue nulo de zero e sinaliza con
     vinculoId: "fixture-link-1", semestre: "2026.2", oferta: "ELE", disciplina: "ELE1000",
     nome: "Disciplina fictícia", turma: "A", nivel: "GRD", creditos: 4, chNaDisciplina: 60, vagasOcupadas: 0,
   }], {});
-  assert.deepEqual(result.totals, { vinculos: 2, real: 30, missing: 0, partial: true });
+  assert.deepEqual(result.totals, { vinculos: 2, real: 30, semLinha: 0, nulos: 0, parciais: 1 });
   assert.equal(result.details[0].coverage, "Parcial");
   assert.equal(result.details[0].contracted, null);
   assert.equal(result.details[0].conflict, true);

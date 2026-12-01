@@ -35,7 +35,7 @@ export function ReportChartPanel({ id, chart, pngHref, width, categoryLabel }: {
     <section className="panel table-panel report-chart" aria-labelledby={chartTitleId} data-chart-kind={chart.kind}>
       <header className="table-heading">
         <div><h3 id={chartTitleId}>{chart.title}</h3><p>Unidade: {chart.unit}</p></div>
-        {pngHref && <a href={pngHref} className="button button-secondary"
+        {pngHref && <a href={pngHref} data-report-download className="button button-secondary"
           aria-label={`Baixar gráfico (PNG) de ${chart.title}`}>Baixar PNG</a>}
       </header>
       {hasValues && chart.singleValue ? <p className="report-chart-value">
@@ -50,7 +50,7 @@ export function ReportChartPanel({ id, chart, pngHref, width, categoryLabel }: {
         <summary className="table-heading">Ver tabela do gráfico</summary>
         <div className="table-wrap" role="region" aria-label={`Tabela de ${chart.title}`} tabIndex={0}>
           <table><thead><tr>
-            <th scope="col">{categoryLabel ?? chart.category ?? (chart.monthly ? "Competência" : "Categoria")}</th>
+            <th scope="col">{chart.category ?? categoryLabel ?? (chart.monthly ? "Competência" : "Categoria")}</th>
             {chart.labels.map((label, index) => <th scope="col" className="numeric" key={index}>{label}</th>)}
             {chart.referenceLabel && <th scope="col" className="numeric">{chart.referenceLabel}</th>}
           </tr></thead><tbody>{chart.rows.map((row, index) => <tr key={index}>

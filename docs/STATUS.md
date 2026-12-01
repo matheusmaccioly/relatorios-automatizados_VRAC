@@ -1,3 +1,548 @@
+## Validação do container Linux com dados fictícios — 01/12/2026
+
+- Imagem construída e executada numa VM Linux local `amd64`, com Docker
+  Engine 29.5.2 e Docker Compose v2.40.3. O serviço foi publicado em
+  `127.0.0.1:18080` com `web/compose.synthetic.yaml`, em modo de demonstração.
+- O Docker indicou `healthy`. A rota `GET /saude` respondeu HTTP 200
+  com `{"ok":true}` e `Cache-Control: no-store`. O processo executou
+  com UID 1000, com o sistema de arquivos do container e as amostras
+  montados em modo somente leitura.
+- Os testes HTTP conferiram a página inicial, as oito análises, o CSS
+  e a marca. Verificaram também as turmas sob demanda no recorte ADM
+  de 2026.2 e a segunda página de lançamentos ativos de gratificação.
+- Passaram os downloads de CSV e PNG, o PDF consolidado de 33 páginas,
+  o ZIP consolidado e o ZIP de Carga Horária. Foram verificadas as
+  seções do PDF, a integridade dos ZIPs, as tabelas e a prévia da Carga
+  Horária. O CSV de lançamentos ativos trouxe os 70 registros do recorte.
+- A validação cobriu o modo fictício. SSO institucional, views da LIUXIAO
+  e execução no ambiente de produção ficam para a homologação com a DSI.
+  [Comandos e montagem das amostras](../web/README.md#executar-a-demonstração-em-container)
+
+## Checagem de saúde no Next.js — 01/12/2026
+
+- `GET /saude` segue o contrato do Painel de Indicadores. Responde
+  HTTP 200 com JSON `{"ok":true}` e inclui `versao` quando
+  `VRAC_VERSAO` é informada. A rota responde sem autenticação e com
+  `Cache-Control: no-store`. O Dockerfile usa a rota pela porta `PORT`.
+- Passaram 51 testes, checagem de tipos, build de produção e
+  verificação Multi-Zones com os arquivos fictícios. A rota e o
+  comando do healthcheck foram conferidos em processos locais, com e
+  sem versão e com SSO sem configuração. A execução dentro de um
+  container Linux fica para um host com Docker Engine.
+
+## SSO e permissões por departamento no Next.js — 01/12/2026
+
+- Implementados login e logout OIDC pelo Portal Administrativo com
+  PKCE S256, verificação de assinatura do ID token e confirmação do
+  usuário no UserInfo. A sessão usa cookies cifrados e a aplicação
+  consulta as permissões do usuário a cada requisição.
+- Páginas e APIs exigem sessão e autorização. Os filtros, cálculos,
+  caches e arquivos exportados usam somente o escopo autorizado.
+  O modo de demonstração é explícito e aceita os modos de dados fictícios.
+- Passaram 51 testes, a checagem de tipos, a build e a verificação
+  local via Multi-Zones. Com provedor OIDC simulado por HTTPS,
+  passaram login e logout, rejeição de estado e assinatura inválidos,
+  validação de usuário no UserInfo e isolamento de ADM e INF, inclusive
+  no ZIP consolidado e em acessos alternados ao mesmo cache.
+- A homologação com a DSI depende do cadastro do cliente VRAC,
+  das URLs de callback e logout e das atribuições reais por departamento.
+  Os testes usaram bases fictícias. O contrato de `/saude` segue pendente.
+  [Configuração e permissões](../web/README.md#sso-e-permissões-por-departamento)
+
+## Container Next.js para a demonstração fictícia — 01/12/2026
+
+- A imagem Linux gera o Next.js e o worker de PDF durante o build.
+  A execução usa o usuário `node`, porta configurável via `PORT`
+  e logs na saída padrão. O Compose só publica no loopback e monta
+  as amostras e o sistema de arquivos da aplicação em modo de leitura.
+- Os 50 testes e a checagem de tipos passaram. Em uma pasta limpa,
+  passaram `npm ci`, `npm run build` e `npm prune --omit=dev`.
+  A execução local só com os artefatos da imagem e as dependências de produção
+  confirmou telas, porta por ambiente, CSS, marca, PDF e ZIP, com e
+  sem o TSV fictício de Pagantes. O Compose validou a configuração
+  efetiva da porta, da montagem somente leitura e do caminho do Dockerfile.
+- A máquina de teste carece de Docker e WSL. A construção e execução
+  da imagem Linux pelo Docker precisam ser conferidas em um host com
+  o engine disponível. SSO e contrato de `/saude` ficam para a etapa
+  indicada por Matheus.
+  [Comandos e montagem das amostras](../web/README.md#executar-a-demonstração-em-container)
+
+## Preparação de publicação interna no Next.js — 01/12/2026
+
+- Caio informou que Gustavo aprovou o acesso aos dados. O endereço
+  restrito à rede PUC-Rio foi solicitado ao RDC. A DSI cuida do
+  container, dos pipelines, das configurações e das views na LIUXIAO.
+- O Next.js já tem uma prova local de Multi-Zones e depende do SQL
+  Server fictício ou de arquivos sintéticos. O Supabase pertence à
+  implementação anterior em Python. Para a entrega interna, faltam
+  SSO institucional, autorização server-side por departamento,
+  fontes aprovadas na LIUXIAO e contrato de execução em container.
+- O contrato de SSO, saúde e variáveis de ambiente deve ser conferido
+  no `painel-indicadores`. Nesta etapa houve conferência estática do
+  código e registro da divisão do trabalho.
+  [Preparação da entrega](operations/DSI_REQUESTS.md#preparação-da-entrega-à-dsi--01122026)
+
+## P95 do PDF consolidado com exportações simultâneas — 01/12/2026
+
+- O PDF reaproveita a medição das linhas do anexo de turmas.
+  A montagem copia os fragmentos para um buffer crescente e
+  permite liberar temporários entre grupos de páginas. A partir
+  de 2 MiB, o worker é encerrado após devolver o PDF.
+- Em ADM, com os três fluxos simultâneos, o P95 do PDF caiu de
+  980,6 para 921,1 ms. O P95 da página passou de 329,1 para
+  451,9 ms e o do ZIP, de 702,8 para 719,5 ms. O pico residente
+  passou de 525,1 para 533,4 MiB. A navegação e o ZIP ficaram
+  abaixo dos P95 anteriores ao worker.
+- Com o PDF geral, o P95 simultâneo caiu de 8,91 para 7,31 s e
+  o pico residente foi de 540,8 para 510,3 MiB. O pico privado
+  subiu de 585,7 para 614,0 MiB e o P95 da página, de 368,7 para
+  410,0 ms, na amostra de oito pedidos por fluxo.
+- Zero erros e zero tempos limite nos 348 pedidos de cada versão
+  do ensaio principal. Os PDFs de 55, 1.459 e 58 páginas passaram
+  na comparação byte a byte após normalizar os metadados.
+  [Medições e conferência](guides/DESEMPENHO_EXPORTACOES_NEXT.md#p95-do-pdf-consolidado-com-exportações-simultâneas--01122026)
+
+## Pico de memória do worker de PDF — 01/12/2026
+
+- O worker do PDF consolidado usa até 32 MiB na área de objetos
+  recém-criados do V8. Na sonda de ADM, o heap alocado no worker
+  chegou a 90,8 MiB, ante 185,1 MiB no worker anterior.
+- Em ADM, o pico residente com os três fluxos simultâneos caiu de
+  643,7 para 525,1 MiB. O P95 da página subiu de 298,3 para
+  329,1 ms e o do ZIP, de 683,6 para 702,8 ms. Ambos ficaram
+  abaixo da referência anterior ao uso do worker.
+- Com o PDF geral, o pico residente simultâneo caiu de 611,3
+  para 540,8 MiB. O P95 da paginação caiu de 536,5 para 368,7 ms
+  e o do ZIP, de 1.011,9 para 697,3 ms. Zero erros e zero tempos
+  limite nos 348 pedidos em cada versão.
+  [Medições por condição](guides/DESEMPENHO_EXPORTACOES_NEXT.md#pico-de-memória-do-worker-de-pdf--01122026)
+
+## PDF consolidado em worker — 01/12/2026
+
+- O Next.js usa um worker por processo para renderizar o PDF
+  consolidado, com uma renderização por vez.
+- Com os três pedidos simultâneos e o PDF geral de 1.459 páginas,
+  o P95 da página 2 foi de 8,65 s para 537 ms e o do ZIP de
+  8,73 s para 1,01 s. O pico de memória residente passou de
+  550,0 para 611,3 MiB.
+- No recorte ADM, com o PDF de 55 páginas, o P95 simultâneo da
+  paginação caiu de 773,6 para 298,3 ms e o do ZIP caiu de 850,4
+  para 683,6 ms. O P95 do PDF passou de 643,5 para 886,2 ms e o
+  pico de memória residente passou de 504,9 para 643,7 MiB.
+- Foram zero erros em 348 pedidos por versão. Os PDFs completos
+  tiveram o mesmo conteúdo após normalizar os metadados de geração.
+  [Medição, memória e conferência](guides/DESEMPENHO_EXPORTACOES_NEXT.md#pdf-consolidado-em-worker--01122026)
+
+## Concorrência na paginação e nas exportações — 01/12/2026
+
+- No recorte fictício ADM, ATIVO, 2026.2, com o PDF de 55 páginas
+  em paralelo, o P95 da página 2 subiu de 46,5 para 773,6 ms, o
+  do ZIP de 475,6 para 850,4 ms e o do PDF de 397,5 para 643,5 ms.
+  O pico de memória residente subiu de 479,2 para 504,9 MiB.
+- Com o PDF geral de 1.459 páginas, o P95 da paginação passou de
+  87,7 ms a 8,65 s e o do ZIP passou de 545,1 ms a 8,73 s. O
+  pico de memória residente subiu de 479,9 para 550,0 MiB.
+- Os 348 pedidos passaram nas conferências de integridade, com
+  zero erros nos ensaios isolados e concorrentes. A carga local foi
+  de até três pedidos simultâneos.
+  [Método e resultados](guides/DESEMPENHO_EXPORTACOES_NEXT.md#paginação-e-exportações-simultâneas--01122026)
+
+## Primeira geração da prévia no ZIP de Carga Horária — 01/12/2026
+
+- A prévia grande de Carga Horária usa duas faixas renderizadas em
+  paralelo e codificação PNG com zlib nativo. Valores negativos
+  usam a imagem inteira para preservar o eixo das barras.
+- No recorte fictício ADM, ATIVO, 2026.2, a mediana do primeiro
+  download caiu de 683,2 para 604,7 ms em 10 pares. Com o servidor
+  aquecido e PNGs frios, caiu de 501,1 para 420,6 ms em 16 pares.
+  O ZIP passou de 330.784 para 284.467 bytes.
+- As oito entradas foram preservadas. A prévia manteve os pixels
+  RGBA e os outros sete arquivos conservaram seus hashes. Passaram
+  os 50 testes, a checagem de tipos, a build e a verificação local.
+  [Medição e conferência](guides/DESEMPENHO_EXPORTACOES_NEXT.md#primeiro-download-do-zip-de-carga-horária--01122026)
+
+## Pico no ZIP de Carga Horária — 01/12/2026
+
+- No recorte fictício ADM, ATIVO, 2026.2, o pico se repetiu em um de
+  32 downloads e chegou a 874 ms. A instrumentação apontou a
+  renderização e a codificação da prévia `docentes.png` como o
+  principal custo.
+- O ZIP de Carga Horária reaproveita PNGs pelo SVG e pela versão
+  das fontes, com limite por processo de 64 imagens e 8 MiB. No
+  comparativo de 32 pares consecutivos, a mediana caiu de 505 para
+  51 ms e o P95 de 684 para 82 ms. Com as imagens frias e o processo
+  aquecido, a mediana foi de 507 ms.
+- Os oito arquivos do ZIP mantiveram os hashes da referência.
+  Alterações na fonte se refletiram no CSV e nos gráficos afetados.
+  Os 48 testes, a checagem de tipos, a build e a verificação local
+  com e sem o extrato de Pagantes passaram.
+  [Medições e recorte](guides/DESEMPENHO_EXPORTACOES_NEXT.md#investigação-do-pico-no-zip-de-carga-horária--01122026)
+
+## Otimização dos PDFs e ZIPs no Next.js — 30/11/2026
+
+- A build do Next.js prepara a cor e a transparência do PNG oficial
+  usado na capa do PDF, em resolução original. O ZIP usa renderização
+  assíncrona em lotes de até três imagens e reaproveita PNGs de SVGs
+  idênticos dentro do pacote.
+- Nos mesmos oito recortes e duas amostras fictícias, o PDF caiu
+  de 979–1.126 ms para 88–196 ms em mediana. No ZIP, a redução por
+  recorte ficou entre 14% e 52%. Todos os arquivos internos dos ZIPs
+  foram conferidos byte a byte, também no relatório consolidado. A
+  conferência dos PDFs combinou paridade visual e comparação do conteúdo
+  das 1.459 páginas do consolidado ampliado.
+- Passaram os 46 testes do Next.js, `npm.cmd run check`, `npm.cmd run build`
+  e `npm.cmd run verify:local` com e sem o TSV de Pagantes.
+  [Tempos e conferência dos relatórios](guides/DESEMPENHO_EXPORTACOES_NEXT.md)
+
+## Medição do desempenho do cache no Next.js — 30/11/2026
+
+- Comparei as oito análises em uma build local de produção com cache
+  ligado e desligado, com os mesmos filtros e arquivos fictícios nos
+  dois modos. A referência sem cache foi reconstruída para isolar a
+  medição. Os dois cenários produziram 2.144 respostas válidas, com
+  hashes iguais dos CSVs avulsos e dos CSVs nos ZIPs e o mesmo número
+  de páginas dos PDFs.
+- Com os JSONs ampliados, a página 2 ficou de 65% a 73% mais rápida
+  nos cinco recortes paginados por JSON. Os CSVs ficaram de 86% a
+  91% mais rápidos nas sete análises por JSON. Na primeira consulta,
+  a maior alta na mediana foi de 8,6 ms. PDF continuou perto de 1 s.
+  As tabelas por análise incluem a amostra original e as exportações
+  em CSV, ZIP e PDF. [Medição completa](guides/DESEMPENHO_CACHE_NEXT.md)
+
+## Cache de Panorama, Comparação de Docentes, Bolsas e Pagantes × Bolsistas — 30/11/2026
+
+- As quatro análises passam a guardar até 16 recortes cada em memória
+  por processo do Next.js. A tela, as exportações e os controles de
+  paginação usam o mesmo cálculo para os filtros efetivos. Os downloads
+  mantêm as tabelas completas do recorte.
+- A versão do cadastro fictício é conferida para Panorama e Comparação.
+  O JSON de Alunos é a fonte de Bolsas e da Análise Geral. Pagantes ×
+  Bolsistas usa o próprio TSV. A próxima consulta a uma análise afetada
+  recalcula em caso de alteração. Uma fonte ausente ou inválida gera
+  indisponibilidade até ser restaurada.
+- No modo SQL Server fictício, Panorama e Comparação mantêm a leitura
+  da view a cada pedido e usam uma assinatura do conteúdo da projeção
+  para invalidar o cálculo quando os dados mudam. A ordem das linhas
+  na consulta não afeta a assinatura.
+
+Em teste HTTP da build local, uma única leitura do arquivo e um único
+cálculo atenderam aos pedidos simultâneos de tela e exportação por
+recorte. Os CSVs coincidiram com os da build anterior e os ZIPs mantiveram
+as tabelas completas. Foram conferidos 60 registros de composição,
+30 departamentos da comparação, 30 linhas por curso em Bolsas e
+30 semestres em cada tabela de Pagantes × Bolsistas. A troca, a
+indisponibilidade e a recuperação das fontes foram verificadas. No modo
+SQL Server fictício, um driver simulado confirmou o reaproveitamento
+entre página e CSV e a atualização independente de cada projeção.
+
+Passaram os 46 testes do Next.js, `npm.cmd run check`, `npm.cmd run build`
+e `npm.cmd run verify:local` com e sem o extrato fictício de Pagantes.
+
+[Cache no servidor](../web/lib/file-scope-cache.ts) ·
+[Análises docentes](../web/lib/faculty-server.ts) ·
+[Análises de alunos](../web/lib/student-server.ts)
+
+## Cache do Histórico de Docentes e de Gratificações — 30/11/2026
+
+- As telas e as exportações reutilizam os resultados completos dos
+  filtros aplicados. Em Gratificações, a troca de página usa o mesmo
+  cálculo. O CSV do Histórico contém todos os semestres e competências
+  do intervalo. Os CSVs de Gratificações incluem todos os lançamentos
+  ou vínculos do recorte, e o ZIP inclui as tabelas completas do resumo.
+- As análises usam o cache em memória do Next.js, com até 16 recortes
+  por análise e por processo no modo fictício por arquivo. O servidor
+  confere a versão da origem a cada consulta e recalcula quando o
+  arquivo muda. A falta da origem ou um arquivo inválido produz um
+  aviso de indisponibilidade.
+
+As leituras das duas fontes são centralizadas no servidor. As opções
+dos filtros são preparadas por versão do arquivo.
+[Servidor](../web/lib/faculty-server.ts) ·
+[Histórico](../web/lib/faculty-history.ts) ·
+[Gratificações](../web/lib/faculty-functions.ts) ·
+[Cache](../web/lib/file-scope-cache.ts)
+
+Passaram os 41 testes do Next.js, `npm.cmd run check`, `npm.cmd run build`
+e `npm.cmd run verify:local` com e sem o extrato fictício de Pagantes.
+Uma build local instrumentada confirmou uma leitura do conteúdo e
+um cálculo por recorte entre as páginas e os downloads. O CSV do
+Histórico manteve 8 semestres e 48 competências, também presentes no
+ZIP. Em Gratificações, a página mostrou até 25 linhas e os CSVs
+trouxeram os 60 lançamentos e os 60 vínculos da amostra. Também foram
+conferidos os quatro resumos do ZIP, a atualização independente de
+cada origem e a recuperação após indisponibilidade.
+
+## Cache de resultados por recorte — 30/11/2026
+
+- A Análise Geral de Alunos e a Carga Horária reutilizam o cálculo do
+  recorte na tela, na troca de página e nas exportações. Os filtros
+  efetivamente aplicados definem o recorte. Página, tabela e formato
+  ficam fora da chave. A Carga Horária mantém o detalhe de turmas sob
+  demanda e reutiliza o resumo ao montar o anexo completo.
+- O Next.js mantém até 16 recortes recentes por análise em cada processo,
+  no modo fictício por arquivo. A cada consulta, verifica a identidade e
+  a versão do arquivo. Alterações invalidam os resultados. Se a fonte
+  fica indisponível ou inválida, a consulta informa a falha e pode ser
+  repetida quando a fonte voltar.
+
+Passaram os 37 testes do Next.js, `npm.cmd run check`, `npm.cmd run build`
+e `npm.cmd run verify:local` com e sem o extrato de Pagantes. Em uma cópia
+local instrumentada da build, houve uma só leitura do conteúdo da fonte e
+um só cálculo por recorte entre páginas, CSV, ZIP e consulta de turmas,
+inclusive com requisições simultâneas. Os recortes fictícios mantiveram as 90 linhas
+de Alunos e as 60 de Carga Horária nas exportações. Troca, indisponibilidade
+e recuperação dos arquivos foram verificadas no mesmo processo.
+
+## Paginação das tabelas de detalhe — 30/11/2026
+
+- O servidor renderiza até 25 linhas por tabela nas análises Geral e
+  Pagantes × Bolsistas, no Panorama e na Comparação de Docentes, na Carga
+  Horária e em Gratificações. Cada tabela tem sua própria página. Os
+  links preservam os filtros e levam de volta à tabela, que abre quando
+  necessário. Ao aplicar filtros novamente, a paginação volta ao início.
+- Os indicadores, os gráficos e as exportações usam todos os dados do
+  recorte. Na demonstração, o servidor continua lendo os arquivos
+  fictícios para calcular os resultados completos.
+- Nos recortes fictícios medidos, o HTML inicial sem compressão diminuiu
+  29% em Carga Horária e Gratificações e 18% na Análise Geral. Com gzip,
+  as reduções foram de 13%, 12% e 5%, respectivamente.
+
+Passaram os 32 testes do Next.js, `npm.cmd run check`, `npm.cmd run build`
+e `npm.cmd run verify:local` com e sem o extrato de Pagantes. No navegador,
+a navegação manteve o departamento e o período, reabriu a tabela de cursos
+e voltou à primeira página ao trocar o curso. As exportações em CSV e
+ZIP incluíram as 60 linhas de Carga Horária e as 90 linhas de séries por
+curso dos recortes de teste.
+
+## Validação do extrato de Pagantes × Bolsistas — 30/11/2026
+
+- O Streamlit recebe o total de referência e as contagens dos grupos
+  como medidas próprias. Com base positiva, 12 sobre 10 resulta em
+  120%. Base zero ou ausente deixa o percentual sem valor. O Next.js
+  preserva essas contagens e explica os percentuais acima de 100% na
+  tela e nos relatórios. [Cálculo no Streamlit](../src/vrac/analyses/student_payments.py#L199)
+- A validação do extrato por curso compara cada medida nos semestres
+  presentes no agregado ou no detalhe. Se o agregado omitir um semestre
+  com valores no detalhe, a conciliação falha. Se os oito campos do
+  detalhe estiverem vazios, a ausência é compatível. Zero é um valor
+  informado. [Conciliação no Next.js](../web/lib/student-payments.ts#L35)
+
+Quatro testes offline selecionados do Streamlit e 29 testes do Next.js
+passaram. `npm.cmd run check`, `npm.cmd run build` e
+`npm.cmd run verify:local` passaram. Os mesmos TSVs fictícios confirmaram
+120% para matriculados, 125% para ingressantes, percentuais vazios com
+base indisponível e rejeição do extrato divergente. O navegador mostrou
+o percentual e a explicação. CSV, ZIP e PDF foram verificados localmente
+com dados fictícios.
+
+## Formados na Análise Geral — 30/11/2026
+
+- A regra de referência do Streamlit (R06, B-M-036) usa o cadastro
+  acadêmico filtrado. Para matrículas distintas com situação `FR` ou
+  `TD`, considera o menor período cadastral elegível por matrícula.
+  O detalhe aplica o código do curso antes de obter esse mínimo.
+  [Cálculo da R06](../src/vrac/analyses/academic.py#L1334)
+- O Next.js apresenta **Sem dados** nas séries geral e por curso. A
+  projeção atual do cadastro contém identificador e ingresso. Para
+  habilitar Formados, a fonte cadastral precisa fornecer situação,
+  período de referência da formação e dimensões do recorte. O
+  responsável pela fonte precisa confirmar o tratamento de `FO`.
+- O aviso aparece junto ao resumo. Os gráficos exibem a série sem pontos
+  e os CSVs mantêm a coluna com campos vazios.
+
+Passaram dois testes offline da regra de referência no Streamlit,
+os 27 testes do Next.js, `npm.cmd run check`, `npm.cmd run build` e
+`npm.cmd run verify:local` com e sem extrato fictício de Pagantes. Foi
+conferido no navegador e nas exportações o caso sintético com `FR` e
+`TD` no histórico do recorte e `FO` fora do filtro. A confirmação da
+fonte cadastral e de `FO` segue pendente.
+
+## Lacunas semestrais em Alunos e contagem de movimentos de bolsa — 30/11/2026
+
+- A Análise Geral inclui os semestres internos entre os extremos do
+  histórico nos filtros, nas séries geral e por curso e nas exportações.
+  Matriculados sem registro aparece como **Sem dados**. A variação é
+  calculada entre pontos consecutivos com totais informados. O percentual
+  exige base positiva. A exceção de ingresso por dupla diplomação
+  permanece aplicável quando há registro de ingresso correspondente.
+- O extrator fictício atribui um ID por matrícula antes das junções.
+  A regressão confirmou quatro movimentos extraídos para quatro linhas
+  de origem. A consulta anterior extraía seis no mesmo cenário.
+  Registros legítimos idênticos e linhas sem correspondência foram
+  conferidos no teste.
+
+`npm.cmd test` passou com 27 testes, incluindo o CLI de extração.
+`npm.cmd run check`, `npm.cmd run build` e `npm.cmd run verify:local`
+passaram, com e sem o extrato fictício de Pagantes. Uma segunda amostra
+foi extraída de um SQL sintético temporário, com cadastro repetido e
+lacuna em 2026.2. Foram conferidos no navegador o semestre isolado e
+os três movimentos de duas matrículas em Bolsas. CSV, PNG, PDF e ZIP
+foram verificados para a amostra com a lacuna. A validação foi local com
+dados fictícios.
+
+## Leitura dos resultados em desktop — 30/11/2026
+
+- As oito análises apresentam o recorte e a exportação junto ao título
+  do resultado. A síntese com unidade e os avisos de cobertura vêm antes
+  dos gráficos e dos detalhes. Os atalhos levam às seções disponíveis
+  na análise, incluindo as competências do Histórico e as turmas de
+  Carga Horária.
+- Alunos apresenta os indicadores do semestre em destaque e distingue
+  zero de falta de dados. Bolsas explicita a base, as matrículas com
+  bolsa, a proporção e os movimentos. Pagantes identifica o total de
+  referência do extrato.
+- Em Docentes, o Panorama identifica registros do cadastro e vínculos
+  distintos. A Comparação resume os dois grupos, a interseção e a
+  participação. Histórico mostra pessoas e meses com folha. Carga Horária
+  e Gratificações indicam as respectivas unidades e fontes.
+- Tabelas extensas e critérios usam seções recolhíveis. As linhas dos
+  gráficos usam traços distintos na legenda e no desenho. A tela, os
+  PNGs e o PDF compartilham os rótulos e o desenho dos gráficos. Os
+  indicadores e recortes continuam usando os mesmos cálculos.
+
+`npm.cmd test` passou com 24 testes. `npm.cmd run check`,
+`npm.cmd run build` e `npm.cmd run verify:local` passaram. A verificação
+Multi-Zones cobriu as oito análises com as amostras fictícias e conferiu
+atalhos, tabelas e exportações, com e sem extrato de Pagantes. No navegador
+desktop foram conferidos o resumo de Alunos, as unidades de Bolsas e do
+Panorama, a abertura de tabelas e o atalho de turmas com carga sob demanda.
+O aceite de leitura de Talita e a homologação institucional seguem pendentes.
+
+## Desempenho de Alunos e turmas sob demanda — 30/11/2026
+
+- A Análise Geral de Alunos agrupa o histórico por curso e agrega os
+  semestres em uma passagem por população. A comparação antes e depois
+  encontrou os mesmos filtros e resultados em 48 recortes sintéticos,
+  nas duas amostras de volume e em sete recortes da demonstração, incluindo
+  Bolsas, que usa a mesma regra de elegibilidade.
+- Em Node.js, a mediana de cinco medições aquecidas em memória passou de
+  121,2 para 68,2 ms com 20 mil registros, 35 cursos e oito semestres.
+  Com 160 mil registros, 75 cursos e 16 semestres, passou de 2.252,2
+  para 592,0 ms. As medições cobrem o cálculo com dados sintéticos.
+- Em Carga Horária, a tela inicial usa contagens por vínculo. A abertura
+  carrega apenas as turmas do vínculo no recorte aplicado. Reabrir o mesmo
+  detalhe reutiliza a resposta na página. O resumo, o detalhe e os
+  arquivos usam a mesma regra de seleção. A demonstração ainda lê e
+  valida o arquivo JSON completo no servidor.
+- Com o lote fictício e o build de produção, o HTML inicial de todos os
+  departamentos em 2026.2 caiu de 168.212 para 126.229 bytes (25%).
+  Após gzip, a redução foi de 11%. Em ADM, o HTML caiu de 73.509 para
+  61.286 bytes (17%). Foram iguais os 12 hashes comparados dos CSVs,
+  de um PNG e dos arquivos dentro do ZIP dos recortes de teste.
+
+`npm.cmd test` passou com 24 testes. `npm.cmd run check`,
+`npm.cmd run build` e `npm.cmd run verify:local` passaram. A verificação
+Multi-Zones rodou com e sem o extrato fictício de Pagantes. No navegador,
+foram verificadas a abertura via teclado, a reabertura com reuso e a
+nova tentativa após falha simulada. A validação em fonte institucional
+e o volume esperado no piloto seguem pendentes.
+
+## Comparação docente, cobertura de carga e fluxo desktop — 30/11/2026
+
+- A comparação exige uma escolha quando o quadro padrão está indisponível.
+  A participação mantém a direção do total e é exibida apenas em linhas
+  com inclusão e base positiva. No lote fictício, o consolidado registra a
+  análise pendente até que haja um grupo padrão aplicável. Os recortes
+  escolhidos podem ser exportados na própria análise.
+- Carga Horária conta vínculos elegíveis da lotação no cadastro atual.
+  O resumo distingue vínculos sem linha de carga, horas nulas e cobertura
+  parcial. Zero informado conta como valor. O detalhe e as exportações
+  preservam turmas do Planejamento mesmo na ausência de linha de carga.
+  A cobertura aparece no PDF e no CSV individual e do ZIP.
+- O fluxo em desktop mantém centro e departamento entre análises
+  compatíveis. O Histórico usa o departamento da folha, e Pagantes usa
+  o recorte do extrato. Em caso de filtro inválido, o formulário conserva
+  as escolhas e orienta a correção. O painel de filtros aplicados fica
+  aberto inicialmente e os grupos da comparação têm caixas de seleção.
+- O menu **Exportar** reúne os arquivos disponíveis para o recorte.
+  Downloads apresentam preparação, falha e nova tentativa na própria
+  página. O Início usa os filtros iniciais para o departamento escolhido e
+  informa que o consolidado identifica análises indisponíveis.
+
+`npm.cmd test` passou com 22 testes. `npm.cmd run check` e
+`npm.cmd run build` passaram em uma cópia isolada. A verificação
+`npm.cmd run verify:local` passou via Multi-Zones com e sem extrato
+fictício de Pagantes. Em navegador desktop foram conferidas a comparação,
+a troca preservando ADM, a correção de um semestre inválido, o CSV de
+cobertura, o PDF consolidado e a nova tentativa após falha simulada.
+SQL Server e aceite de Talita seguem pendentes. A lotação na competência
+e a unidade institucional de Horas Reais dependem de validação com a fonte.
+
+## Avaliação do Ambiente de Análises Acadêmicas em Next.js — 30/11/2026
+
+O checkout `codex/vrac-next-docentes`, no commit `22d7d53`, foi avaliado
+com as cinco amostras fictícias da demonstração e um TSV sintético separado
+para Pagantes × Bolsistas. Filtros aplicados na URL, exportações por recorte,
+tabelas dos gráficos e separação de Horas Reais e Planejamento são boas
+bases para a demonstração. A priorização considera o uso corporativo em desktop e notebook.
+
+### Correção e interpretação dos indicadores
+
+- **Comparação de Docentes.** A tela abriu com 22 vínculos em cada grupo
+  e participação de 100%, pois o quadro do recorte padrão estava ausente
+  e ambos os grupos usaram Todos. Um caso sintético com vínculos em
+  departamentos diferentes também produziu 200% para INF, porque a inclusão
+  validada no total é reaproveitada nas linhas. Exigir a escolha dos grupos
+  quando o recorte padrão estiver indisponível e validar a participação por
+  departamento. [Cálculo](../web/lib/faculty-comparison.ts#L39)
+- **Carga horária.** Em um caso com dois vínculos ativos e uma linha de
+  Horas Reais, o resumo exibiu um vínculo e zero sem horas informadas.
+  Distinguir cobertura por vínculo, linha ausente e horas nulas, inclusive
+  no anexo. A lotação vem do cadastro atual. Para recortes históricos,
+  explicitar a coorte ou obter a lotação na competência.
+  [Cálculo](../web/lib/faculty-workload.ts#L79)
+- **Análise Geral de Alunos.** A regra de Formados do Streamlit usa o
+  cadastro, enquanto o Next pode ativar o cálculo pelo histórico ao receber
+  FR ou TD. Manter a série indisponível até obter a fonte compatível e
+  esclarecer FO. Representar semestres ausentes no eixo para evitar
+  variações entre períodos separados por lacunas.
+  [Cálculo](../web/lib/student-analyses.ts#L92)
+- **Bolsas.** O extrator pode duplicar movimentos ao unir um cadastro com
+  matrícula repetida. Deduplicar o mapa de identificadores e conciliar
+  os movimentos com a fonte. Na tela, usar “Movimentos de bolsa” para
+  eventos e “Matrículas com movimento” para a população deduplicada.
+  [Extração](../web/scripts/extract-student-sample.mjs#L14)
+- **Panorama, Histórico, Gratificações e Pagantes.** Identificar a unidade
+  no título de cada métrica. O Panorama mistura linhas do cadastro e
+  vínculos, o Histórico usa pessoas distintas e o calendário da folha,
+  e Gratificações combina lançamentos e vínculos. Para Pagantes, confirmar
+  com o responsável pela fonte se cada grupo é subconjunto do total de
+  referência e validar segundo o contrato do extrato.
+
+### Uso e interface
+
+- Na troca da Comparação em INF para Carga, o departamento voltou para
+  Todos. Manter os filtros equivalentes ao trocar de análise. Em erros de
+  entrada, manter as escolhas e orientar a correção no campo. Na Comparação,
+  usar seleção múltipla com os itens escolhidos visíveis.
+- Em desktop, usar duas colunas para filtros e resultados. Dar destaque ao
+  recorte aplicado, aos indicadores principais e ao gráfico que responde à
+  pergunta da análise. Oferecer acesso direto ao detalhe das tabelas e turmas
+  sem alongar a leitura inicial.
+- Mostrar a unidade e a cobertura junto aos indicadores.
+  Unificar o acesso a PDF, ZIP e CSV e informar preparação e falhas na própria
+  página. Corrigir o cabeçalho “Semestre” para “Curso” na tabela de
+  Matriculados por curso. Usar formas ou traços para distinguir séries.
+  Preservar a identidade visual institucional e as tabelas dos gráficos.
+
+### Desempenho e verificação
+
+- A mediana de três requisições locais aquecidas foi de 36 ms para Carga
+  Horária (165 kB de HTML), 1,14 s para PDF consolidado (33 páginas) e
+  0,95 s para ZIP consolidado. Em cálculo isolado com dados inventados,
+  Análise Geral levou 221 ms com 20 mil linhas e 1,85 s com 160 mil.
+  Priorizar agrupamento por curso e semestre, paginação de detalhes, uma
+  consulta de opções leve no Início e reaproveitamento de fixtures por
+  versão. Medir concorrência antes de alterar a geração das exportações.
+- `npm.cmd test` passou com 16 testes. `npm.cmd run check`,
+  `npm.cmd run build` e `npm.cmd run verify:local` passaram. A verificação
+  Multi-Zones rodou com e sem TSV de Pagantes. O navegador foi usado para
+  conferir navegação, filtros e estados de fonte.
+- A revisão tem escopo sintético. SQL Server, desempenho institucional,
+  autorização do portal e aceite de Talita seguem pendentes. Matheus e os
+  responsáveis pelas fontes precisam confirmar lotação, cobertura e a regra
+  de Formados. Talita pode validar o fluxo de consulta com essas definições.
+
 ## Conferência do PDF completo com o recorte das telas — 30/11/2026
 
 Tela, PNG e PDF usam os mesmos modelos de gráfico. O PDF inclui os cartões

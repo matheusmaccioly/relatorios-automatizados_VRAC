@@ -4,6 +4,7 @@ import { chartPng, reportCsv, reportPng, reportZip } from "../../../../../lib/re
 import { reportCharts } from "../../../../../lib/report-charts";
 
 import { reportPdf } from "../../../../../lib/report-pdf";
+import { reportPdfInWorker } from "../../../../../lib/report-pdf-worker";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -39,8 +40,9 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       case "csv": content = reportCsv(table!); break;
       case "png": content = Uint8Array.from(chart ? chartPng(report, chart) : await reportPng(report, table!)); break;
       case "zip": content = Uint8Array.from(await reportZip(reports)); break;
-      case "pdf": content = Uint8Array.from(await reportPdf(reports,
-        id === "completo" && typeof raw.departamento === "string" ? raw.departamento : undefined)); break;
+      case "pdf": content = id === "completo" ? await reportPdfInWorker({
+        reports, department: typeof raw.departamento === "string" ? raw.departamento : undefined,
+      }) : Uint8Array.from(await reportPdf(reports)); break;
     }
     const suffix = chart ? `-grafico-${Number(chartIndex) + 1}` : (formato === "csv" || formato === "png") && table ? `-${table.id}` : "";
     return new Response(content, { headers: {

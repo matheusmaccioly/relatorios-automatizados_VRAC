@@ -32,10 +32,20 @@ const unknown = "Não informado";
 const ascending = (a: string, b: string) => a.localeCompare(b, "pt-BR");
 const distinct = (values: Iterable<string>) => [...new Set(values)].sort(ascending);
 export const semesterLabel = (period: string) => `${period.slice(0, 4)}.${period.slice(4)}`;
+
+export function semesterRange(start: string, end: string): string[] {
+  const toIndex = (period: string) => Number(period.slice(0, 4)) * 2 + Number(period[4]) - 1;
+  const first = toIndex(start);
+  return Array.from({ length: toIndex(end) - first + 1 }, (_, offset) => {
+    const index = first + offset;
+    return `${String(Math.floor(index / 2)).padStart(4, "0")}${index % 2 + 1}`;
+  });
+}
+
 const blank = (value: string | null) => value || unknown;
 const normalized = (value: string) => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toUpperCase();
 const isEnrollment = (row: StudentHistory) => row.situacao === "MT" || row.situacao === "MC";
-const semesterOf = (month: string) => `${month.slice(0, 4)}${Number(month.slice(5)) <= 6 ? 1 : 2}`;
+export const semesterOf = (month: string) => `${month.slice(0, 4)}${Number(month.slice(5)) <= 6 ? 1 : 2}`;
 const bands = [[100, 100], [91, 99], [81, 90], [71, 80], [61, 70], [51, 60], [50, 50],
   [41, 49], [31, 40], [21, 30], [11, 20], [1, 10], [0, 0]];
 
@@ -58,24 +68,35 @@ export function choose(raw: FilterInput, field: string, choices: Choice[], fallb
 const simple = (values: Iterable<string>): Choice[] => distinct(values).map((value) => ({ value, label: value }));
 const periodsFrom = (values: Iterable<string>) => simple(values).map(({ value }) => ({ value, label: semesterLabel(value) }));
 
-function academicScope(data: StudentSample, raw: FilterInput, savedDefault = false) {
-  const filters: AnalysisFilter[] = academicFields.map((key) => {
-    const labels = new Map(data.historico.map((row) => [
-      row[key] || "sem-valor", !row[key] ? unknown : key === "curso" ? `${row.curso} · ${row.nomeCurso}`
+function academicChoices(data: StudentSample, savedDefault = false) {
+  return academicFields.map((key) => {
+    const lastByValue = new Map<string, StudentHistory>();
+    for (const row of data.historico) lastByValue.set(row[key] || "sem-valor", row);
+    const choices = [...lastByValue].sort(([a], [b]) => ascending(a, b)).map(([value, row]) => ({
+      value,
+      label: !row[key] ? unknown : key === "curso" ? `${row.curso} · ${row.nomeCurso}`
         : key === "habilitacao" ? `${row.habilitacao} · ${row.nomeHabilitacao}`
         : key === "nivel" ? levels.get(row.nivel) ?? row.nivel
         : key === "turno" ? shifts.get(row.turno) ?? row.turno : row[key],
-    ]));
-    const choices = [...labels].sort(([a], [b]) => ascending(a, b)).map(([value, label]) => ({ value, label }));
+    }));
     if (savedDefault && (key === "nivel" || key === "curso")) {
       choices.unshift({ value: "padrao", label: key === "nivel" ? "Sem Mestrado e Doutorado" : "Cursos principais" });
     }
-    return { key, label: academicLabels[key], choices, value: choose(raw, key, choices,
-      savedDefault && (key === "nivel" || key === "curso") ? "padrao" : ""), all: true };
+    return { key, label: academicLabels[key], choices,
+      fallback: savedDefault && (key === "nivel" || key === "curso") ? "padrao" : "" };
   });
+}
+
+function selectAcademicFilters(definitions: ReturnType<typeof academicChoices>, raw: FilterInput): AnalysisFilter[] {
+  return definitions.map(({ key, label, choices, fallback }) =>
+    ({ key, label, choices, value: choose(raw, key, choices, fallback), all: true }));
+}
+
+function academicScope(data: StudentSample, filters: AnalysisFilter[]) {
+  const active = filters.filter(({ value }) => value);
   const history = data.historico.filter((row) =>
-    filters.every(({ key, value }) => {
-      if (value !== "padrao") return !value || (row[key as AcademicField] || "sem-valor") === value;
+    active.every(({ key, value }) => {
+      if (value !== "padrao") return (row[key as AcademicField] || "sem-valor") === value;
       if (key === "nivel") return row.nivel !== "2" && row.nivel !== "3";
       return !!row.curso && normalized(row.nomeCurso) !== "DOMINIO ADICIONAL";
     }));
@@ -84,23 +105,43 @@ function academicScope(data: StudentSample, raw: FilterInput, savedDefault = fal
     const previous = registered.get(row.id);
     if (!previous || (row.ingresso && row.ingresso < previous)) registered.set(row.id, row.ingresso);
   }
-  function population(rows: StudentHistory[], period: string) {
-    return new Set(rows.flatMap((row) =>
-      row.periodo === period && row.id && isEnrollment(row) && registered.has(row.id) &&
-      (!registered.get(row.id) || registered.get(row.id)! <= period) ? [row.id] : []));
+  function isEligibleEnrollment(row: StudentHistory): row is StudentHistory & { id: string } {
+    if (!row.id || !isEnrollment(row)) return false;
+    const entry = registered.get(row.id);
+    return entry !== undefined && (!entry || entry <= row.periodo);
   }
-  return { filters, history, population };
+  return { history, isEligibleEnrollment };
+}
+
+export function prepareStudentGeneralFilters(data: StudentSample) {
+  const observedPeriods = distinct(data.historico.map((row) => row.periodo));
+  const oldest = observedPeriods[0];
+  const newest = observedPeriods.at(-1);
+  const periods = oldest && newest
+    ? semesterRange(oldest, newest).map((value) => ({ value, label: semesterLabel(value) }))
+    : [];
+  return { academic: academicChoices(data, true), periods };
+}
+
+export function selectStudentGeneralScope({ academic, periods }: ReturnType<typeof prepareStudentGeneralFilters>, raw: FilterInput) {
+  const academicFilters = selectAcademicFilters(academic, raw);
+  const first = choose(raw, "inicio", periods, periods[0]?.value, !periods.length);
+  const last = choose(raw, "fim", periods, periods.at(-1)?.value, !periods.length);
+  if (first > last) throw new FacultyInputError("O semestre inicial deve vir antes do final.");
+  const filters = [...academicFilters, { key: "inicio", label: "Semestre inicial", choices: periods, value: first },
+    { key: "fim", label: "Semestre final", choices: periods, value: last }];
+  return { academicFilters, filters, periods, first, last };
 }
 
 export function computeStudents(data: StudentSample, raw: FilterInput) {
-  const { filters, history, population } = academicScope(data, raw, true);
-  const choices = periodsFrom(data.historico.map((row) => row.periodo));
-  const first = choose(raw, "inicio", choices, choices[0]?.value, !choices.length);
-  const last = choose(raw, "fim", choices, choices.at(-1)?.value, !choices.length);
-  if (first > last) throw new FacultyInputError("O semestre inicial deve vir antes do final.");
-  const axis = choices.map(({ value }) => value).filter((period) => period >= first && period <= last);
-  filters.push({ key: "inicio", label: "Semestre inicial", choices, value: first },
-    { key: "fim", label: "Semestre final", choices, value: last });
+  return computeStudentSeries(data, selectStudentGeneralScope(prepareStudentGeneralFilters(data), raw));
+}
+
+export function computeStudentSeries(
+  data: StudentSample, { academicFilters, filters, periods, first, last }: ReturnType<typeof selectStudentGeneralScope>,
+) {
+  const { history, isEligibleEnrollment } = academicScope(data, academicFilters);
+  const axis = periods.map(({ value }) => value).filter((period) => period >= first && period <= last);
   const knownScholarships = new Map<string, Set<string>>();
   for (const movement of data.bolsas) {
     const period = semesterOf(movement.competencia);
@@ -108,41 +149,61 @@ export function computeStudents(data: StudentSample, raw: FilterInput) {
     if (movement.id) ids.add(movement.id);
     knownScholarships.set(period, ids);
   }
-  const hasIncompatibleCompletion = history.some((row) => row.situacao === "FO");
-  const completionCovered = !hasIncompatibleCompletion && data.historico.some((row) => ["FR", "TD"].includes(row.situacao));
-  const count = (rows: StudentHistory[], period: string): Cell[] => {
-    const observed = rows.some((row) => row.periodo === period);
-    const enrolled = population(rows, period);
-    const scholarships = knownScholarships.get(period);
-    const entrants = new Set(rows.flatMap((row) => row.id && row.ingresso === period &&
-      (row.periodo === period || normalized(row.tipoIngresso) === "DUPLA DIPLOMACAO") ? [row.id] : []));
-    const earliest = new Map<string, string>();
+  const byCourse = new Map<string, StudentHistory[]>();
+  for (const row of history) {
+    const course = byCourse.get(row.curso) ?? [];
+    course.push(row);
+    byCourse.set(row.curso, course);
+  }
+
+  function countByPeriod(rows: StudentHistory[]): Cell[][] {
+    const terms = new Map(axis.map((period) => [period, {
+      observed: false, enrolled: new Set<string>(), entrants: new Set<string>(),
+    }]));
     for (const row of rows) {
-      if (row.id && ["FR", "TD"].includes(row.situacao) && (!earliest.has(row.id) || row.periodo < earliest.get(row.id)!)) {
-        earliest.set(row.id, row.periodo);
+      const term = terms.get(row.periodo);
+      if (term) {
+        term.observed = true;
+        if (isEligibleEnrollment(row)) term.enrolled.add(row.id);
+      }
+      if (!row.id) continue;
+      const entryTerm = terms.get(row.ingresso);
+      if (entryTerm && (row.periodo === row.ingresso || normalized(row.tipoIngresso) === "DUPLA DIPLOMACAO")) {
+        entryTerm.entrants.add(row.id);
       }
     }
-    return [semesterLabel(period), observed ? enrolled.size : null,
-      observed && scholarships ? [...enrolled].filter((id) => scholarships.has(id)).length : null,
-      completionCovered && observed ? [...earliest.values()].filter((value) => value === period).length : null,
-      observed || entrants.size ? entrants.size : null];
-  };
+
+    return [...terms].map(([period, { observed, enrolled, entrants }]) => {
+      const scholarships = knownScholarships.get(period);
+      let recipients = 0;
+      if (scholarships) {
+        for (const id of enrolled) {
+          if (scholarships.has(id)) recipients += 1;
+        }
+      }
+      return [semesterLabel(period), observed ? enrolled.size : null,
+        observed && scholarships ? recipients : null,
+        null, // Formados depende da validação do cadastro de referência e do código FO.
+        observed || entrants.size ? entrants.size : null];
+    });
+  }
   const headers = ["Semestre", "Matriculados (MT/MC)", "Bolsistas", "Formados", "Ingressantes"];
-  const rows = axis.map((period) => count(history, period));
+  const rows = countByPeriod(history);
   const report: AnalysisReport = {
     id: "alunos", title: "Análise Geral de Alunos", metrics: [],
     notes: [
       "Unidade: matrículas acadêmicas distintas. As contagens de cursos podem se sobrepor.",
+      ...(rows.some((row) => row[1] === null)
+        ? ["Semestres sem registros no recorte mostram “Sem dados” para matriculados. A variação exige totais de matriculados em semestres consecutivos."]
+        : []),
       "Bolsistas contam uma vez por matrícula no semestre com movimentos. Os demais semestres ficam sem cobertura de bolsas.",
-      ...(!completionCovered ? ["Formados sem cobertura compatível com a regra FR/TD. A equivalência de FO precisa de confirmação."] : []),
+      "Formados sem cobertura. A fonte do cadastro e o tratamento do código FO aguardam confirmação.",
     ],
     tables: [
       { id: "semestral", title: "Séries semestrais", headers, rows },
       { id: "cursos", title: "Séries por curso", headers: ["Curso", ...headers],
-        rows: distinct(history.map((row) => row.curso)).flatMap((course) => {
-          const local = history.filter((row) => row.curso === course);
-          return axis.map((period) => [`${course} · ${local[0].nomeCurso}`, ...count(local, period)]);
-        }) },
+        rows: [...byCourse].sort(([a], [b]) => ascending(a, b)).flatMap(([course, local]) =>
+          countByPeriod(local).map((row) => [`${course} · ${local[0].nomeCurso}`, ...row])) },
       { id: "variacao", title: "Variação de matriculados", headers: ["De", "Até", "Diferença", "Variação (%)"],
         rows: rows.slice(1).map((row, index) => {
           const previous = rows[index];
@@ -156,19 +217,52 @@ export function computeStudents(data: StudentSample, raw: FilterInput) {
   return { filters, report };
 }
 
-export function computeScholarships(data: StudentSample, raw: FilterInput) {
-  const { filters, history, population } = academicScope(data, raw);
-  const periods = periodsFrom(data.historico.map((row) => row.periodo));
-  const period = choose(raw, "semestre", periods, periods.at(-1)?.value, !periods.length);
-  const eligible = population(history, period);
-  const term = data.bolsas.filter((movement) => semesterOf(movement.competencia) === period);
-  const fields = [
+function scholarshipMovementChoices(term: Scholarship[]) {
+  return [
     { key: "competencia", label: "Competência", choices: simple(term.map((row) => row.competencia)) },
     { key: "setor", label: "Setor", choices: simple(term.map((row) => blank(row.setor))) },
     { key: "tipo", label: "Tipo de bolsa", choices: simple(term.map((row) => blank(row.tipo))) },
   ] as const;
+}
+
+const emptyScholarshipTerm = { movements: [], fields: scholarshipMovementChoices([]) };
+
+export function prepareScholarshipFilters(data: StudentSample) {
+  const bySemester = new Map<string, Scholarship[]>();
+  for (const movement of data.bolsas) {
+    const semester = semesterOf(movement.competencia);
+    const movements = bySemester.get(semester) ?? [];
+    movements.push(movement);
+    bySemester.set(semester, movements);
+  }
+  const terms = new Map([...bySemester].map(([semester, movements]) =>
+    [semester, { movements, fields: scholarshipMovementChoices(movements) }]));
+  return { academic: academicChoices(data), periods: periodsFrom(data.historico.map((row) => row.periodo)), terms };
+}
+
+export function selectScholarshipScope(
+  { academic, periods, terms }: ReturnType<typeof prepareScholarshipFilters>, raw: FilterInput,
+) {
+  const academicFilters = selectAcademicFilters(academic, raw);
+  const period = choose(raw, "semestre", periods, periods.at(-1)?.value, !periods.length);
+  const { movements: term, fields } = terms.get(period) ?? emptyScholarshipTerm;
   const movementFilters = fields.map((field) => ({ ...field, value: choose(raw, field.key, field.choices), all: true }));
-  filters.push({ key: "semestre", label: "Semestre", choices: periods, value: period }, ...movementFilters);
+  const filters = [...academicFilters, { key: "semestre", label: "Semestre", choices: periods, value: period }, ...movementFilters];
+  return { filters, academicFilters, movementFilters, period, term };
+}
+
+export function computeScholarships(data: StudentSample, raw: FilterInput) {
+  return computeScholarshipsForScope(data, selectScholarshipScope(prepareScholarshipFilters(data), raw));
+}
+
+export function computeScholarshipsForScope(
+  data: StudentSample, { filters, academicFilters, movementFilters, period, term }: ReturnType<typeof selectScholarshipScope>,
+) {
+  const { history, isEligibleEnrollment } = academicScope(data, academicFilters);
+  const eligible = new Set<string>();
+  for (const row of history) {
+    if (row.periodo === period && isEligibleEnrollment(row)) eligible.add(row.id);
+  }
   const movements = term.filter((row) => row.id && eligible.has(row.id) &&
     movementFilters.every(({ key, value }) => !value || blank(row[key]) === value));
   const recipients = new Set(movements.map((row) => row.id)).size;

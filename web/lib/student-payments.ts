@@ -1,5 +1,5 @@
 import { FacultyInputError, type FilterInput } from "./faculty";
-import { choose, semesterLabel, type AnalysisFilter, type AnalysisReport, type Cell } from "./student-analyses";
+import { choose, semesterLabel, semesterRange, type AnalysisFilter, type AnalysisReport, type Cell } from "./student-analyses";
 
 const departments = ["ADM", "ECO", "EDU", "ELE", "FIL", "IND", "INF"];
 const scopes = new Map(departments.map((code) => [code, [code]]));
@@ -37,29 +37,56 @@ export function parsePaymentExtract(text: string): PaymentRow[] {
   const byCourse = result.filter((row) => row.course);
   if (!totals.length) throw new Error("Totais de referência ausentes.");
   if (byCourse.length) {
-    if (byCourse.some((row) => !totals.some((total) => total.scope === row.scope && total.semester === row.semester))) {
+    const totalsByScope = new Map<string, Map<string, PaymentRow["values"]>>();
+    for (const { scope, semester, values } of totals) {
+      const periods = totalsByScope.get(scope) ?? new Map<string, PaymentRow["values"]>();
+      periods.set(semester, values);
+      totalsByScope.set(scope, periods);
+    }
+    if (byCourse.some(({ scope }) => !totalsByScope.has(scope))) {
       throw new Error("Curso sem total do departamento.");
     }
-    for (const total of totals) {
-      const chosen = byCourse.filter((row) => row.semester === total.semester && scopes.get(total.scope)!.includes(row.scope));
-      if (JSON.stringify(chosen.map((row) => row.values).reduce(combine, blank())) !== JSON.stringify(total.values)) {
-        throw new Error("Totais por curso divergentes.");
+    // As medidas são independentes. Concilie cada coluna dos cursos com o agregado.
+    for (const [scope, expected] of totalsByScope) {
+      const departmentsInScope = scopes.get(scope)!;
+      const combined = new Map<string, PaymentRow["values"]>();
+      for (const row of byCourse) {
+        if (!departmentsInScope.includes(row.scope)) continue;
+        combined.set(row.semester, combine(combined.get(row.semester) ?? blank(), row.values));
+      }
+      for (const semester of new Set([...expected.keys(), ...combined.keys()])) {
+        const submitted = expected.get(semester) ?? blank();
+        const calculated = combined.get(semester) ?? blank();
+        if (submitted.some((value, index) => value !== calculated[index])) {
+          throw new Error("Totais por curso divergentes.");
+        }
       }
     }
   }
   return result;
 }
 
-export function computePayments(source: PaymentRow[], raw: FilterInput) {
+export function preparePaymentSample(source: PaymentRow[]) {
   const totals = source.filter((row) => !row.course);
+  const details = source.filter((row) => row.course);
   const choices = [...new Set(totals.map((row) => row.scope))].sort().map((value) => ({ value,
     label: value === "TODOS" ? "Todos os departamentos do extrato" : value }));
+  const byScope = new Map(choices.map(({ value }) => {
+    const scopeTotals = totals.filter((row) => row.scope === value);
+    const localCourses = details.filter((row) => scopes.get(value)!.includes(row.scope));
+    const courses = [...new Set(localCourses.map((row) => row.course))].sort().map((course) => ({ value: course, label: course }));
+    const periods = scopeTotals.map((row) => row.semester).sort().map((semester) => ({ value: semester, label: semesterLabel(semester) }));
+    return [value, { scopeTotals, localCourses, courses, periods }];
+  }));
+  const paymentFacets = [...byScope].map(([scope, { courses, periods }]) => ({ scope, courses, periods }));
+  return { choices, byScope, facets: { payments: paymentFacets } };
+}
+
+export function selectPaymentScope({ choices, byScope }: ReturnType<typeof preparePaymentSample>, raw: FilterInput) {
+  if (!choices.length) throw new FacultyInputError("O extrato não tem agregados para os departamentos autorizados.");
   const scope = choose(raw, "recorte", choices, choices.some((item) => item.value === "TODOS") ? "TODOS" : choices[0].value, false);
-  const scopeTotals = totals.filter((row) => row.scope === scope);
-  const localCourses = source.filter((row) => row.course && scopes.get(scope)!.includes(row.scope));
-  const courses = [...new Set(localCourses.map((row) => row.course))].sort().map((value) => ({ value, label: value }));
+  const { scopeTotals, localCourses, courses, periods } = byScope.get(scope)!;
   const course = choose(raw, "curso", courses);
-  const periods = scopeTotals.map((row) => row.semester).sort().map((value) => ({ value, label: semesterLabel(value) }));
   const start = choose(raw, "inicio", periods, periods[0].value, false);
   const end = choose(raw, "fim", periods, periods.at(-1)!.value, false);
   if (start > end) throw new FacultyInputError("O semestre inicial deve vir antes do final.");
@@ -69,31 +96,36 @@ export function computePayments(source: PaymentRow[], raw: FilterInput) {
     { key: "inicio", label: "Semestre inicial", choices: periods, value: start },
     { key: "fim", label: "Semestre final", choices: periods, value: end },
   ];
-  const toIndex = (period: string) => Number(period.slice(0, 4)) * 2 + Number(period.at(-1)) - 1;
-  const axis = Array.from({ length: toIndex(end) - toIndex(start) + 1 }, (_, offset) => {
-    const index = toIndex(start) + offset;
-    return `${Math.floor(index / 2)}${index % 2 + 1}`;
-  });
+  return { filters, course, start, end, scopeTotals, localCourses };
+}
+
+export function computePayments(source: PaymentRow[], raw: FilterInput) {
+  const sample = preparePaymentSample(source);
+  return computePaymentsForScope(sample, selectPaymentScope(sample, raw));
+}
+
+export function computePaymentsForScope(
+  { facets }: ReturnType<typeof preparePaymentSample>,
+  { filters, course, start, end, scopeTotals, localCourses }: ReturnType<typeof selectPaymentScope>,
+) {
+  const axis = semesterRange(start, end);
   const headers = ["Semestre", "Total de referência", "Bolsistas integrais", "Bolsistas parciais", "Pagantes integrais",
     "% integrais", "% parciais", "% pagantes"];
-  const report: AnalysisReport = { id: "pagantes", title: "Pagantes × Bolsistas", metrics: [],
-    notes: ["Fonte agregada. Os totais de referência são medidas próprias. Valores ausentes permanecem em branco."],
-    tables: ["matriculados", "ingressantes"].map((id, i) => ({
-      id, title: i ? "Ingressantes por semestre" : "Matriculados por semestre", headers,
-      rows: axis.map((period): Cell[] => {
-        const values = course ? localCourses.filter((row) => row.course === course && row.semester === period)
-          .map((row) => row.values).reduce(combine, blank()) : scopeTotals.find((row) => row.semester === period)?.values ?? blank();
-        const [total, ...groups] = values.slice(i * 4, i * 4 + 4);
-        return [semesterLabel(period), total, ...groups, ...groups.map((value) => total && value !== null ? 100 * value / total : null)];
-      }),
-    })),
-  };
-  const paymentFacets = choices.map(({ value }) => ({
-    scope: value,
-    courses: [...new Set(source.filter((row) => row.course && scopes.get(value)!.includes(row.scope))
-      .map((row) => row.course))].sort().map((course) => ({ value: course, label: course })),
-    periods: totals.filter((row) => row.scope === value).map((row) => row.semester).sort()
-      .map((semester) => ({ value: semester, label: semesterLabel(semester) })),
+  const tables = ["matriculados", "ingressantes"].map((id, i) => ({
+    id, title: i ? "Ingressantes por semestre" : "Matriculados por semestre", headers,
+    rows: axis.map((period): Cell[] => {
+      const values = course ? localCourses.filter((row) => row.course === course && row.semester === period)
+        .map((row) => row.values).reduce(combine, blank()) : scopeTotals.find((row) => row.semester === period)?.values ?? blank();
+      const [total, ...groups] = values.slice(i * 4, i * 4 + 4);
+      return [semesterLabel(period), total, ...groups, ...groups.map((value) => total && value !== null ? 100 * value / total : null)];
+    }),
   }));
-  return { filters, report, facets: { payments: paymentFacets } };
+  const aboveReference = tables.some((table) => table.rows.some((row) =>
+    row.slice(5).some((value) => typeof value === "number" && value > 100)));
+  const referenceNote = "O total de referência e as contagens dos grupos são medidas próprias do extrato.";
+  const report: AnalysisReport = { id: "pagantes", title: "Pagantes × Bolsistas", metrics: [], tables,
+    notes: [aboveReference ? `Há percentuais acima de 100% neste recorte. ${referenceNote}` : referenceNote,
+      "Valores ausentes e percentuais com base zero ou ausente ficam em branco no CSV."],
+  };
+  return { filters, report, facets };
 }

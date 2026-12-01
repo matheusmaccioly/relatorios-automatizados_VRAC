@@ -1,22 +1,26 @@
+import type { ReactNode } from "react";
+import { ExportMenu } from "../export-menu";
+
 export function facultyReportQuery(csvHref: string) {
   return csvHref.split("?")[1] ?? "";
 }
 
-export function FacultyReportLinks({ id, csvHref, csvLabel = "Baixar CSV", showOther = true }: {
-  id: string; csvHref: string; csvLabel?: string; showOther?: boolean;
+export function FacultyReportLinks({ id, csvHref, csvLabel = "Dados (CSV)", showOther = true, children }: {
+  id: string; csvHref: string; csvLabel?: string; showOther?: boolean; children?: ReactNode;
 }) {
   const query = facultyReportQuery(csvHref);
-  const path = `/vrac/api/relatorios/${id}?${query}&formato=`;
+  const formats = showOther && process.env.VRAC_DATA_MODE === "synthetic-file";
+  const params = new URLSearchParams(query);
+  function reportHref(format: "pdf" | "zip") {
+    params.set("formato", format);
+    return `/vrac/api/relatorios/${id}?${params}`;
+  }
   return (
-    <div className="export-actions">
-      <a href={csvHref} className="button button-secondary">{csvLabel}</a>
-      {showOther && process.env.VRAC_DATA_MODE === "synthetic-file" && <details className="export-options">
-        <summary className="button button-secondary">Mais formatos</summary>
-        <div className="export-menu" aria-label="Exportações do recorte">
-          <a href={path + "pdf"}>Relatório PDF</a>
-          <a href={path + "zip"}>Pacote ZIP</a>
-        </div>
-      </details>}
-    </div>
+    <ExportMenu>
+      {formats && <a href={reportHref("pdf")} data-report-download>Relatório (PDF)</a>}
+      <a href={csvHref} data-report-download>{csvLabel}</a>
+      {children}
+      {formats && <a href={reportHref("zip")} data-report-download>Pacote completo (ZIP)</a>}
+    </ExportMenu>
   );
 }

@@ -1,13 +1,17 @@
 import { getFacultyOverview } from "../../lib/faculty-server";
 import { platformName } from "../../lib/branding";
 import { facultyLinks, studentLinks } from "./sections";
+import { ExportMenu } from "./export-menu";
 
 export const dynamic = "force-dynamic";
 
 export default async function Dashboard() {
-  const departments = await getFacultyOverview({ situacao: "" })
-    .then(({ options }) => options.departamentos)
-    .catch(() => []);
+  const canExport = process.env.VRAC_DATA_MODE === "synthetic-file";
+  const departments = canExport
+    ? await getFacultyOverview({ situacao: "" }).then(({ options }) =>
+      options.departamentos.filter(({ departamento }) => /^[A-Z]{3}$/u.test(departamento)),
+    ).catch(() => [])
+    : [];
   return (
     <main id="conteudo" className="container dashboard home" tabIndex={-1}>
       <header className="home-hero">
@@ -26,20 +30,22 @@ export default async function Dashboard() {
       <section className="panel home-report" aria-labelledby="home-report-title">
         <div>
           <h2 id="home-report-title">Relatório completo</h2>
-          <p>Escolha o departamento para exportar em PDF ou ZIP. As análises usam os filtros iniciais de cada tela para esse departamento.</p>
+          {canExport ? (
+            <p>As análises usam os filtros iniciais do departamento escolhido. O arquivo identifica as análises indisponíveis no recorte.</p>
+          ) : <p>A exportação consolidada está disponível no modo de demonstração por arquivos.</p>}
         </div>
-        <form className="filter-form report-form" method="get" action="/vrac/api/relatorios/completo">
+        {canExport && <form className="filter-form report-form" method="get" action="/vrac/api/relatorios/completo" data-report-download>
           <label>Departamento<select name="departamento">
             <option value="">Todos</option>
             {departments.map(({ departamento }) => (
               <option key={departamento} value={departamento}>{departamento}</option>
             ))}
           </select></label>
-          <div className="area-links">
-            <button className="button button-primary" name="formato" value="pdf">Baixar PDF</button>
-            <button className="button button-secondary" name="formato" value="zip">Baixar ZIP</button>
-          </div>
-        </form>
+          <ExportMenu>
+            <button type="submit" name="formato" value="pdf">Relatório (PDF)</button>
+            <button type="submit" name="formato" value="zip">Pacote completo (ZIP)</button>
+          </ExportMenu>
+        </form>}
       </section>
     </main>
   );

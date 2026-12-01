@@ -1,0 +1,18 @@
+services:
+  vrac:
+    build:
+      context: ..
+      dockerfile: web/Dockerfile
+    ports:
+      - "127.0.0.1:${VRAC_HOST_PORT:-8080}:8080"
+    read_only: true
+    environment:
+      VRAC_AUTH_MODE: demo
+      VRAC_SYNTHETIC_PAYMENTS_FILE: "${VRAC_SYNTHETIC_PAYMENTS_FILE:-}"
+    volumes:
+      - type: bind
+        source: "${VRAC_FIXTURES_DIR:?Informe a pasta com as amostras fictícias}"
+        target: /fixtures
+        read_only: true
+        bind:
+          create_host_path: false

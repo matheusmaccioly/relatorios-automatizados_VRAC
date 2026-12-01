@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { computeScholarships, computeStudents, type StudentHistory, type StudentSample } from "./student-analyses";
-import { computePayments, parsePaymentExtract } from "./student-payments";
+import {
+  computeScholarships, computeScholarshipsForScope, computeStudents, prepareScholarshipFilters, selectScholarshipScope,
+  type StudentHistory, type StudentSample,
+} from "./student-analyses";
+import { computePayments, computePaymentsForScope, parsePaymentExtract, preparePaymentSample, selectPaymentScope } from "./student-payments";
 import { choicesFor, reconcileStudentFilters, type StudentFacets } from "./student-filter-options";
 import { reportCharts } from "./report-charts";
 import { scholarshipCharts } from "./scholarship-charts";
@@ -44,6 +47,96 @@ test("séries acadêmicas deduplicam matrículas e preservam as séries sem cobe
   assert.deepEqual(report.tables[2].rows, [["2026.1", "2026.2", 2, null]]);
 });
 
+test("Análise Geral inclui semestres sem histórico e mantém a lacuna nas variações", () => {
+  const sample: StudentSample = {
+    cadastro: data.cadastro,
+    historico: [
+      { ...row, periodo: "20261" },
+      { ...second, periodo: "20271", ingresso: "20271" },
+      { ...second, periodo: "20272", ingresso: "20271", situacao: "TD" },
+    ],
+    bolsas: data.bolsas,
+  };
+  const { filters, report } = computeStudents(sample, {});
+  const periods = filters.find(({ key }) => key === "inicio")!.choices;
+  assert.deepEqual(periods.map(({ value }) => value), ["20261", "20262", "20271", "20272"]);
+  assert.deepEqual(report.tables[0].rows, [
+    ["2026.1", 1, null, null, 1],
+    ["2026.2", null, null, null, null],
+    ["2027.1", 1, null, null, 1],
+    ["2027.2", 0, null, null, 0],
+  ]);
+  assert.deepEqual(report.tables[1].rows[1], ["103 · Computação", "2026.2", null, null, null, null]);
+  assert.deepEqual(report.tables[2].rows, [
+    ["2026.1", "2026.2", null, null],
+    ["2026.2", "2027.1", null, null],
+    ["2027.1", "2027.2", -1, -100],
+  ]);
+  assert.equal(reportCharts(report)[0].rows[1].label, "2026.2");
+  assert.deepEqual(reportCharts(report)[0].rows[1].values, [null, null, null, null]);
+  assert.ok(report.notes.some((note) => note.startsWith("Semestres sem registros")));
+
+  const gap = computeStudents(sample, { inicio: "20262", fim: "20262" }).report;
+  assert.deepEqual(gap.tables[0].rows, [["2026.2", null, null, null, null]]);
+  assert.deepEqual(gap.tables[2].rows, []);
+  assert.throws(() => computeStudents(sample, { inicio: "20252" }), /Selecione um recorte disponível/u);
+  assert.throws(() => computeScholarships(sample, { semestre: "20262" }), /Selecione um recorte disponível/u);
+});
+
+test("dupla diplomação informa ingresso mesmo num semestre sem histórico", () => {
+  const sample: StudentSample = {
+    cadastro: data.cadastro,
+    historico: [
+      { ...row, periodo: "20261" },
+      { ...second, periodo: "20271", tipoIngresso: "Dupla Diplomação" },
+    ],
+    bolsas: [],
+  };
+  const { report } = computeStudents(sample, { inicio: "20262", fim: "20262" });
+  assert.deepEqual(report.tables[0].rows, [["2026.2", null, null, null, 1]]);
+  assert.deepEqual(report.tables[1].rows, [["103 · Computação", "2026.2", null, null, null, 1]]);
+});
+
+test("séries por curso preservam matrículas sobrepostas e deixam Formados sem dados com FR/TD no histórico", () => {
+  const otherCourse = { curso: "204", nomeCurso: "Estatística" };
+  const dualDegree = { ...second, ingresso: "20261", tipoIngresso: "Dupla Diplomação" };
+  const futureEnrollment = { ...row, id: "fixture-student-3", ingresso: "20262", ...otherCourse };
+  const sample: StudentSample = {
+    cadastro: [
+      { id: row.id!, ingresso: "20251" }, { id: second.id, ingresso: null },
+      { id: futureEnrollment.id, ingresso: "20271" },
+    ],
+    historico: [
+      { ...row, periodo: "20252", situacao: "FR" }, { ...row, periodo: "20261" },
+      { ...row, situacao: "TD" }, { ...row, ...otherCourse, situacao: "FR" },
+      dualDegree, { ...dualDegree, ...otherCourse }, futureEnrollment,
+      { ...futureEnrollment, situacao: "MC", nomeCurso: "Estatística (novo nome)" },
+    ],
+    bolsas: [
+      { ...data.bolsas[0], id: null, competencia: "2026-01" },
+      { ...data.bolsas[0], id: second.id },
+    ],
+  };
+  const { report } = computeStudents(sample, { inicio: "20261", fim: "20262" });
+  assert.deepEqual(report.tables[0].rows, [
+    ["2026.1", 1, 0, null, 2], ["2026.2", 1, 1, null, 1],
+  ]);
+  assert.deepEqual(report.tables[1].rows, [
+    ["103 · Computação", "2026.1", 1, 0, null, 2],
+    ["103 · Computação", "2026.2", 1, 1, null, 0],
+    ["204 · Estatística", "2026.1", null, null, null, 1],
+    ["204 · Estatística", "2026.2", 1, 1, null, 1],
+  ]);
+  assert.deepEqual(report.tables[2].rows, [["2026.1", "2026.2", 0, 0]]);
+  assert.deepEqual(reportCharts(report)[0].rows.map(({ values }) => values[2]), [null, null]);
+  assert.match(report.notes.join(" "), /fonte do cadastro e o tratamento do código FO aguardam confirmação/u);
+
+  const withFoOutsideCourse = { ...sample, historico: [...sample.historico, { ...row, situacao: "FO" }] };
+  const filtered = computeStudents(withFoOutsideCourse, { curso: otherCourse.curso, inicio: "20262", fim: "20262" }).report;
+  assert.deepEqual(filtered.tables[0].rows, [["2026.2", 1, 1, null, 1]]);
+  assert.deepEqual(filtered.tables[1].rows, [["204 · Estatística", "2026.2", 1, 1, null, 1]]);
+});
+
 test("filtros de movimentos mudam o numerador da proporção e preservam o denominador", () => {
   const full = computeScholarships(data, { semestre: "20262" }).report;
   const month = computeScholarships(data, { semestre: "20262", competencia: "2026-07" }).report;
@@ -55,6 +148,20 @@ test("filtros de movimentos mudam o numerador da proporção e preservam o denom
   assert.deepEqual(entry.rows, [{ label: "Computação", values: [2] }]);
   assert.deepEqual(proportion.rows[0].values, [1, 1]);
   assert.deepEqual(bands.rows, [{ label: "50%", values: [1] }, { label: "Não informado", values: [1] }]);
+});
+
+test("Bolsas usa o mesmo recorte para a seleção padrão e a exportação explícita", () => {
+  const filters = prepareScholarshipFilters(data);
+  const page = selectScholarshipScope(filters, {});
+  const download = selectScholarshipScope(filters, {
+    semestre: "20262", departamento: "", competencia: "", setor: "", tipo: "", formato: "zip", tabela: "mes",
+  });
+  assert.deepEqual(download, page);
+  const month = selectScholarshipScope(filters, { semestre: "20262", competencia: "2026-07" });
+  assert.notDeepEqual(month.filters, page.filters);
+  assert.deepEqual(computeScholarshipsForScope(data, download).report.tables.find(({ id }) => id === "mes")?.rows,
+    [["2026-07", 1], ["2026-08", 1]]);
+  assert.throws(() => selectScholarshipScope(filters, { setor: ["SETOR", "SETOR"] }), /Selecione um recorte/u);
 });
 
 test("Bolsas ordena cursos pelo total de registros e distingue categorias da origem na legenda", () => {
@@ -79,6 +186,22 @@ test("Bolsas ordena cursos pelo total de registros e distingue categorias da ori
 });
 
 const paymentsHeader = "recorte\tsemestre\tmatriculados\tmatriculados_integrais\tmatriculados_parciais\tmatriculados_pagantes\tingressantes\tingressantes_integrais\tingressantes_parciais\tingressantes_pagantes";
+test("Pagantes × Bolsistas mantém a série completa ao resolver os filtros de uma página ou download", () => {
+  const years = Array.from({ length: 15 }, (_, index) => 2012 + index);
+  const rows = years.flatMap((year) => [1, 2].map((semester) =>
+    ["TODOS", `${year}.${semester}`, 10, 12, 3, 4, 4, 1, "", 5].join("\t")));
+  const sample = preparePaymentSample(parsePaymentExtract([paymentsHeader, ...rows].join("\n")));
+  const page = selectPaymentScope(sample, { "pagina-matriculados": "2" });
+  const download = selectPaymentScope(sample,
+    { recorte: "TODOS", curso: "", inicio: "20121", fim: "20262", formato: "csv", tabela: "matriculados" });
+  assert.deepEqual(download, page);
+  assert.notDeepEqual(selectPaymentScope(sample, { fim: "20261" }).filters, page.filters);
+  assert.throws(() => selectPaymentScope(sample, { fim: ["20262", "20262"] }), /Selecione um recorte/u);
+  const { report } = computePaymentsForScope(sample, download);
+  assert.deepEqual(report.tables.map(({ rows }) => rows.length), [30, 30]);
+  assert.equal(report.tables[0].rows.at(-1)?.[5], 120);
+});
+
 test("pagantes usa os agregados fornecidos e separa lacunas e base zero", () => {
   const rows = parsePaymentExtract(paymentsHeader +
     "\nINF\t2026.1\t10\t2\t3\t5\t0\t0\t0\t0\nINF\t2027.1\t12\t3\t3\t6\t3\t1\t\t2");
@@ -87,6 +210,50 @@ test("pagantes usa os agregados fornecidos e separa lacunas e base zero", () => 
   assert.deepEqual(report.tables[0].rows[1], ["2026.2", null, null, null, null, null, null, null]);
   assert.equal(report.tables[1].rows[0][7], null);
   assert.throws(() => parsePaymentExtract(paymentsHeader + "\nINF\t2026.1\tX\t2\t3\t5\t0\t0\t0\t0"));
+});
+
+test("pagantes preserva grupos acima do total e só calcula percentuais com base positiva", () => {
+  const rows = parsePaymentExtract([
+    paymentsHeader,
+    ["ADM", "2026.1", 10, 12, 3, 4, 4, 1, null, 5].join("\t"),
+    ["ADM", "2026.2", 0, 1, 0, null, null, 2, null, 1].join("\t"),
+  ].join("\n"));
+  const { report } = computePayments(rows, {});
+  assert.deepEqual(report.tables[0].rows, [
+    ["2026.1", 10, 12, 3, 4, 120, 30, 40],
+    ["2026.2", 0, 1, 0, null, null, null, null],
+  ]);
+  assert.deepEqual(report.tables[1].rows, [
+    ["2026.1", 4, 1, null, 5, 25, null, 125],
+    ["2026.2", null, 2, null, 1, null, null, null],
+  ]);
+  assert.deepEqual(reportCharts(report)[0].rows[0], { label: "2026.1", values: [4, 12, 3], reference: 10 });
+  assert.match(report.notes.join(" "), /percentuais acima de 100%/u);
+});
+
+test("pagantes concilia cada medida por curso em todos os semestres, inclusive os ausentes no agregado", () => {
+  const header = paymentsHeader.replace("semestre\t", "semestre\tcurso\t");
+  const counts = [10, 12, 3, 4, 4, 1, null, 5];
+  const base = [
+    header,
+    ["ADM", "2026.1", "", ...counts].join("\t"),
+    ["CCS", "2026.1", "", ...counts].join("\t"),
+    ["ADM", "2026.1", "Administração", ...counts].join("\t"),
+  ];
+  const courseRow = (values: (number | null)[]) => ["ADM", "2026.2", "Administração", ...values].join("\t");
+  const missing = Array<null>(8).fill(null);
+  const rows = parsePaymentExtract([...base, courseRow(missing)].join("\n"));
+  const { report } = computePayments(rows, { recorte: "CCS", curso: "Administração" });
+  assert.deepEqual(report.tables[0].rows[0], ["2026.1", 10, 12, 3, 4, 120, 30, 40]);
+
+  // Uma linha toda ausente é compatível com a lacuna. Zero é uma contagem informada.
+  assert.throws(() => parsePaymentExtract([...base, courseRow([0, ...missing.slice(1)])].join("\n")),
+    /Totais por curso divergentes/u);
+  assert.throws(() => parsePaymentExtract([
+    ...base,
+    ["ADM", "2026.2", "", ...counts].join("\t"),
+    courseRow(counts),
+  ].join("\n")), /Totais por curso divergentes/u);
 });
 
 test("filtros de alunos removem seleções incompatíveis com o novo recorte", () => {

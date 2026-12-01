@@ -5,6 +5,7 @@ import { getFacultyComparison, getFacultyFunctions, getFacultyHistory, getFacult
 import { getStudentAnalysis, isStudentAnalysis } from "./student-server";
 import { chartNumber } from "./report-charts";
 import type { AnalysisReport } from "./student-analyses";
+import { requireDepartmentAccess } from "./vrac-access";
 
 const facultyReports = ["panorama", "comparacao", "historico", "carga-horaria", "gratificacoes"];
 
@@ -22,9 +23,9 @@ export function facultyOverviewReport(result: Awaited<ReturnType<typeof getFacul
       "O Indicador de CH do cadastro atual não está disponível nesta fonte. Veja o indicador por semestre na análise de Carga horária.",
       ...(!result.categoryAvailable && result.rows.length ? ["A fonte usada neste recorte não informa categoria funcional."] : [])],
     chartTables: [
-      { id: "departamento", title: "Quantidade de professores por Departamento", headers: ["Departamento", "Linhas com matrícula"], rows: result.byDepartment },
-      { id: "quadro", title: "Quantidade de professores por Quadro", headers: ["Quadro", "Matrículas funcionais distintas"], rows: result.byCadre },
-      ...(result.categoryAvailable ? [{ id: "categoria", title: "Quantidade de professores por Categoria Funcional (Cargo)",
+      { id: "departamento", title: "Registros com vínculo por departamento", headers: ["Departamento", "Linhas com matrícula"], rows: result.byDepartment },
+      { id: "quadro", title: "Vínculos distintos por quadro", headers: ["Quadro", "Matrículas funcionais distintas"], rows: result.byCadre },
+      ...(result.categoryAvailable ? [{ id: "categoria", title: "Registros com vínculo por categoria funcional",
         headers: ["Categoria funcional", "Linhas com matrícula"], rows: result.byCategory }] : []),
     ], tables: [{ id: "composicao", title: "Composição por quadro",
       headers: ["Centro", "Departamento", "Quadro", "Vínculos"],
@@ -32,6 +33,13 @@ export function facultyOverviewReport(result: Awaited<ReturnType<typeof getFacul
 }
 
 export function facultyComparisonReport(result: Awaited<ReturnType<typeof getFacultyComparison>>): AnalysisReport {
+  const title = "Comparação entre grupos de quadro";
+  const { centro, departamento, situacao } = result.filters;
+  const scope = filterContext([["Centro", centro], ["Departamento", departamento], ["Situação", situacao, "Todas"]]);
+  if (result.selectionMessage) {
+    return { id: "comparacao", title, context: scope, metrics: [], notes: [result.selectionMessage], tables: [] };
+  }
+
   function groupLabel(group: "A" | "B") {
     const cadres = result.groups[`quadro${group}`];
     if (result.groups[`categoria${group}`].length || cadres.length > 1) return `Grupo ${group}`;
@@ -42,17 +50,19 @@ export function facultyComparisonReport(result: Awaited<ReturnType<typeof getFac
   const [labelA, labelB] = labels[0] === labels[1] ? [`${labels[0]} (A)`, `${labels[1]} (B)`] : labels;
   const share = result.direction === "A em % de B" ? `${labelA} em % de ${labelB}`
     : result.direction === "B em % de A" ? `${labelB} em % de ${labelA}` : null;
-  const { centro, departamento, situacao } = result.filters;
-  const context = filterContext([["Centro", centro], ["Departamento", departamento], ["Situação", situacao, "Todas"],
+  const groupContext = filterContext([
     ["Quadros do grupo A", result.groups.quadroA.join(", ")], ["Categorias do grupo A", result.groups.categoriaA.join(", "), "Todas"],
-    ["Quadros do grupo B", result.groups.quadroB.join(", ")], ["Categorias do grupo B", result.groups.categoriaB.join(", "), "Todas"]]);
+    ["Quadros do grupo B", result.groups.quadroB.join(", ")], ["Categorias do grupo B", result.groups.categoriaB.join(", "), "Todas"],
+  ]);
   const metrics = result.total ? [{ label: "Grupo A", value: result.total.a }, { label: "Grupo B", value: result.total.b },
     { label: "Em ambos", value: result.total.ambos }, ...(!result.direction ? [] : [{ label: `Participação (${result.direction})`,
       value: result.total.percent, unit: "%" }])] : [];
-  return { id: "comparacao", title: "Comparação entre grupos de quadro", context,
-    metrics, notes: result.qpAvailable ? [] : ["PROF PRINCIPAL está ausente da amostra. O recorte inicial inclui todos os quadros."],
+  return { id: "comparacao", title, context: `${scope} · ${groupContext}`,
+    metrics, notes: result.table.some(({ percent }) => percent === null)
+      ? ["A participação exige que um grupo esteja contido no outro e que a base seja maior que zero em cada departamento."]
+      : [],
     chartTables: [
-      { id: "grupos", title: "Quantidade de professores por Departamento", headers: ["Departamento", labelA, labelB],
+      { id: "grupos", title: "Vínculos distintos por departamento e grupo", headers: ["Departamento", labelA, labelB],
         rows: result.table.map((row) => [row.departamento, row.a, row.b]) },
       ...(share && result.table.length > 1 && result.table.some(({ percent }) => percent !== null)
         ? [{ id: "participacao", title: `${share} por departamento`, headers: ["Departamento", "Participação (%)"],
@@ -85,23 +95,41 @@ export function facultyHistoryReport(result: Awaited<ReturnType<typeof getFacult
     ] };
 }
 
-export function facultyWorkloadReport(result: Awaited<ReturnType<typeof getFacultyWorkload>>): AnalysisReport {
+export function facultyWorkloadSummaryReport(result: Pick<Awaited<ReturnType<typeof getFacultyWorkload>>,
+  "filters" | "totals" | "distributions">): AnalysisReport {
   const { centro, departamento, semestre, quadro, categoria, situacao } = result.filters;
+  const { vinculos, real, semLinha, nulos, parciais } = result.totals;
   return { id: "carga-horaria", title: "Carga horária dos docentes",
-    context: filterContext([["Centro", centro], ["Departamento", departamento], ["Semestre", semestre], ["Quadro", quadro],
-      ["Categoria funcional", categoria, "Todas"], ["Situação", situacao, "Todas"]]),
-    metrics: [{ label: "Vínculos docentes", value: result.totals.vinculos }, { label: "Horas Reais informadas", value: result.totals.real, unit: " h" },
-      { label: "Vínculos sem Horas Reais informadas", value: result.totals.missing }],
-    notes: ["Horas Reais vêm da fonte dedicada por vínculo e semestre. Créditos e horas por disciplina são medidas próprias.",
-      ...(result.totals.partial ? ["Horas Reais informadas com cobertura parcial neste recorte."] : [])],
+    context: filterContext([["Centro no cadastro atual", centro], ["Departamento no cadastro atual", departamento],
+      ["Semestre", semestre, "Sem período disponível"], ["Quadro", quadro],
+      ["Categoria funcional", categoria, "Todas"], ["Situação no cadastro", situacao, "Todas"]]),
+    metrics: [
+      { label: "Vínculos no cadastro", value: vinculos },
+      { label: "Horas Reais informadas", value: real, unit: " h" },
+      { label: "Sem linha de carga", value: semLinha },
+      { label: "Com horas nulas", value: nulos },
+      { label: "Com horas parciais", value: parciais },
+    ],
+    notes: [
+      ...(!semestre ? ["A amostra não contém um semestre disponível para consulta."] : []),
+      ...(vinculos === 0 ? ["Nenhum vínculo do cadastro atende ao recorte."] : []),
+      "O recorte usa o departamento de alocação do cadastro atual. O quadro vem da carga no semestre e, para vínculos sem linha de carga, vem do cadastro atual.",
+      "Os indicadores de cobertura contam vínculos. A soma de Horas Reais usa os valores informados, incluindo zero. Horas parciais indicam que parte das linhas veio com horas nulas.",
+      "Os gráficos de carga incluem vínculos com linha na fonte do semestre. Créditos e horas por disciplina do Planejamento são medidas próprias.",
+    ],
     chartTables: result.distributions.map(({ title, rows }, index) => ({ id: `ch-${index}`,
-      title: ["Quantidade de professores por Indicador de CH e quadro", "Quantidade de professores por Horas Reais e quadro",
-        "Quantidade de professores distintos por CH Contratada e quadro"][index] ?? title,
+      title: ["Vínculos por Indicador de CH e quadro", "Vínculos por Horas Reais e quadro",
+        "Vínculos por CH Contratada e quadro"][index] ?? title,
       headers: ["Faixa", "Quadro", "Vínculos"], rows: [...rows].sort((a, b) => index === 0 ? 0 :
         (typeof a.label === "number" ? a.label : Infinity) - (typeof b.label === "number" ? b.label : Infinity))
         .map(({ label, quadro, count }) => [typeof label === "number" ? `${chartNumber.format(label)} h` : label ?? "Ausente", quadro, count]),
     })),
-    tables: [
+    tables: [] };
+}
+
+export function facultyWorkloadReport(result: Awaited<ReturnType<typeof getFacultyWorkload>>): AnalysisReport {
+  const { vinculos, semLinha, nulos, parciais } = result.totals;
+  return { ...facultyWorkloadSummaryReport(result), tables: [
       { id: "docentes", title: "Carga por docente", headers: ["Vínculo fictício", "Alocação", "Quadro", "Categoria", "Horas Reais", "CH Contratada", "Indicador", "Cobertura"],
         rows: result.details.map((row) => [row.id, row.departamento, row.quadro, row.category, row.real,
           row.conflict ? "Conflitante" : row.contracted, row.indicator, row.coverage]) },
@@ -111,6 +139,14 @@ export function facultyWorkloadReport(result: Awaited<ReturnType<typeof getFacul
           [row.id, item.oferta, [item.disciplina, item.nome].filter(Boolean).join(" · "), item.turma, item.nivel,
             item.creditos, item.chNaDisciplina, item.vagasOcupadas])
           : [[row.id, null, "Sem turmas registradas", null, null, null, null, null]]) },
+      { id: "cobertura", title: "Cobertura de Horas Reais", headers: ["Cobertura", "Vínculos"],
+        rows: vinculos === null ? [] : [
+          ["Vínculos no cadastro", vinculos],
+          ["Sem linha na fonte", semLinha],
+          ["Nulo na fonte", nulos],
+          ["Parcial", parciais],
+          ["Informado", result.details.filter((row) => row.coverage === "Informado").length],
+        ] },
     ] };
 }
 
@@ -127,9 +163,9 @@ export function facultyFunctionsReport(result: Awaited<ReturnType<typeof getFacu
     { label: "Registros", value: result.totals.registros }, { label: "Dupla função no cadastro", value: result.totals.dupla }],
     notes: ["Atos e vigências de funções administrativas dependem de uma fonte própria."],
     chartTables: [
-      { id: "funcao-quadro", title: "Quantidade de professores com gratificação por função e quadro", headers: ["Função", "Quadro", "Vínculos"],
+      { id: "funcao-quadro", title: "Vínculos com gratificação por função e quadro", headers: ["Função", "Quadro", "Vínculos"],
         rows: functionRows },
-      { id: "mes-quadro", title: "Quantidade de professores que receberam gratificações no período, por quadro", headers: ["Competência", "Quadro", "Vínculos"],
+      { id: "mes-quadro", title: "Vínculos com gratificação por competência e quadro", headers: ["Competência", "Quadro", "Vínculos"],
         rows: result.byCadre.flatMap(({ quadro, months }) => months.map(({ label, vinculos }) => [label, quadro, vinculos]))
           .sort(([a], [b]) => String(a).localeCompare(String(b))) },
     ],
@@ -162,18 +198,25 @@ async function facultyAndConsolidated(raw: FilterInput, selected?: string): Prom
   }
   const sources = await Promise.all([
     optional("panorama", "Panorama docente", async () => facultyOverviewReport(scopedOverview ?? await getFacultyOverview(scope))),
-    optional("comparacao", "Comparação entre grupos de quadro", async () => facultyComparisonReport(await getFacultyComparison(scope))),
+    optional("comparacao", "Comparação entre grupos de quadro", async () => {
+      const result = await getFacultyComparison(scope);
+      if (selected && result.selectionMessage) throw new FacultyInputError(result.selectionMessage);
+      return facultyComparisonReport(result);
+    }),
     optional("historico", "Histórico de Docentes", async () => facultyHistoryReport(await getFacultyHistory(scope))),
     optional("carga-horaria", "Carga horária dos docentes", async () => facultyWorkloadReport(await getFacultyWorkload(scope))),
     optional("gratificacoes", "Gratificações e funções", async () => facultyFunctionsReport(await getFacultyFunctions(scope))),
     optional("alunos", "Análise Geral de Alunos", async () => (await getStudentAnalysis("alunos", scope)).report),
     optional("bolsas", "Análise Corrente de Bolsas", async () => (await getStudentAnalysis("bolsas", scope)).report),
     optional("pagantes", "Pagantes × Bolsistas", async () => {
-      const recorte = typeof scope.departamento === "string" ? scope.departamento : "TODOS";
+      const { departments } = await requireDepartmentAccess();
+      const recorte = typeof scope.departamento === "string" ? scope.departamento
+        : !departments ? "TODOS" : departments.size === 1 ? [...departments][0] : "";
       const context = `Centro ou departamento solicitado: ${recorte === "TODOS" ? "Todos" : recorte}`;
       if (!process.env.VRAC_SYNTHETIC_PAYMENTS_FILE) {
         return { context, metrics: [], notes: ["Aguardando a fonte agregada fictícia para classificar Pagantes × Bolsistas."], tables: [] };
       }
+      if (!recorte) return { context, metrics: [], notes: ["Escolha um departamento autorizado para incluir Pagantes × Bolsistas."], tables: [] };
       try {
         return (await getStudentAnalysis("pagantes", { recorte })).report;
       } catch (error) {
@@ -186,6 +229,7 @@ async function facultyAndConsolidated(raw: FilterInput, selected?: string): Prom
 }
 
 export async function getReports(id: string, raw: FilterInput): Promise<AnalysisReport[]> {
+  await requireDepartmentAccess();
   if (process.env.VRAC_DATA_MODE !== "synthetic-file") throw new Error("Relatórios disponíveis no modo fictício local.");
   if (id === "completo") return facultyAndConsolidated(raw);
   if (facultyReports.includes(id)) return facultyAndConsolidated(raw, id);

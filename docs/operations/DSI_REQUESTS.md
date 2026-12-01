@@ -2,6 +2,32 @@
 
 Preparado em 26/10/2026 para encaminhamento por Matheus. **Nenhuma solicitação foi enviada por esta documentação e nenhum item foi aprovado ou provisionado nesta sessão.** A fase 0 pode continuar com dados sintéticos enquanto as respostas são obtidas.
 
+## Preparação da entrega à DSI — 01/12/2026
+
+Caio informou a aprovação de acesso pelo Gustavo e a solicitação de um
+endereço ao RDC com acesso restrito à rede PUC-Rio. A entrega do EP é a
+aplicação Next.js preparada para testes. A DSI opera o container e os
+pipelines na LIUXIAO, configura o ambiente e disponibiliza o endereço e
+as views.
+
+- O Portal Administrativo autentica o usuário pelo SSO institucional.
+  A aplicação usa a identidade validada pelo SSO para aplicar permissões
+  por departamento em páginas, consultas, caches e exportações.
+- A LIUXIAO é a única origem institucional da aplicação. A conta de
+  serviço tem somente leitura nas views aprovadas e a projeção contém
+  apenas as colunas necessárias. CPF e matrículas usam os identificadores
+  pseudonimizados definidos para as views. O desenvolvimento usa
+  `dashboard-vrac-dados-ficticios`.
+- O aplicativo recebe configuração por variáveis de ambiente, escuta
+  em uma porta, responde em `/saude` e escreve logs na saída padrão.
+  Persistência em disco, se necessária, usa o volume definido pela DSI.
+
+O repositório `painel-indicadores`, no projeto Indicadores, é a referência
+para o contrato de sessão e logout do SSO, a resposta de `/saude` e as
+variáveis de ambiente. A aprovação de acesso foi informada por e-mail.
+Provisionamento, contrato das views, permissões por departamento e
+homologação do fluxo seguem para conferência com o EP e a DSI.
+
 ## Informações e decisões necessárias
 
 | ID | Solicitação | Responsável esperado | Critério de resposta |
@@ -9,9 +35,9 @@ Preparado em 26/10/2026 para encaminhamento por Matheus. **Nenhuma solicitação
 | INF-01 | Ambiente para homologação e piloto interno | DSI | Servidor/VM/container permitido, sistema operacional, recursos, proprietário e rotina de atualização definidos |
 | INF-02 | Endereço e acesso HTTPS | DSI | DNS, certificado, renovação, proxy e suporte às conexões da interface definidos; porta direta da aplicação restrita |
 | INF-03 | Rede e conectividade autorizada | DSI + DBA | Rede/VPN, destinos, portas e política de saída necessários informados por canal aprovado; sem varredura de rede |
-| IAM-01 | Mecanismo institucional de autenticação | DSI | OIDC ou proxy efetivamente disponível, parâmetros operacionais, política de sessão, logout e expiração aprovados |
+| IAM-01 | Contrato do SSO do Portal Administrativo | DSI + EP | Referência do Painel de Indicadores, parâmetros operacionais, identidade entregue à aplicação, sessão, logout e expiração |
 | IAM-02 | Política de autorização | DSI + responsável pelo piloto + Talita | Identidades/grupos, departamentos, análises e níveis de detalhe permitidos; negar por padrão; domínio de e-mail isolado não libera acesso |
-| DB-01 | Completar os detalhes de acesso ao SQL Server informado por Matheus | DBA + Matheus | KAPPA/PUC_OLAP e conta criada informados em 28/10; autorização dos schemas declarada. Registrar porta TCP, nomes exatos dos schemas/objetos, autenticação, driver e confirmação de somente leitura; nenhuma porta ou schema presumidos |
+| DB-01 | Completar o contrato de leitura da LIUXIAO | DBA + Matheus | Registrar a porta, o banco, as views e colunas autorizadas, a granularidade e a confirmação de somente leitura. A referência de 28/10 a KAPPA fica no histórico de acesso |
 | DB-02 | Conta técnica independente da conta pessoal | DBA + DSI | Identidade de serviço e somente leitura nas fontes aprovadas, com comprovação administrativa do escopo; sem teste de escrita |
 | DB-03 | Fontes e metadados permitidos | DBA + responsável pelas fontes | Lista delimitada de bancos/schemas/objetos, granularidade permitida e regras de divulgação de metadados ao desenvolvimento |
 | DB-04 | TLS e certificados | DSI + DBA | Cadeia confiável, nomes válidos, instalação e renovação definidos; não aceitar certificado arbitrário nem desativar criptografia |
@@ -33,6 +59,10 @@ A documentação versionada não deve conter senhas, connection strings reais, i
 
 ## Registro de resposta
 
-Para cada ID, registrar: situação (pendente, em análise ou aprovado), data, responsável, decisão e referência à evidência permitida. Todos os itens começam **pendentes**. Uma resposta não substitui as demais: conectividade não prova autorização; conta de leitura não autoriza publicar todos os dados; servidor disponível não significa segurança homologada.
+Para cada ID, registrar situação (pendente, em análise ou aprovado),
+data, responsável, decisão e referência à evidência permitida. Os estados
+iniciais de outubro eram pendentes. A aprovação de acesso registrada
+acima faz parte da preparação da entrega e cada requisito de operação
+tem sua própria conferência.
 
 Consulte as [questões abertas](../DECISIONS.md) e os [critérios de passagem](../PLAN.md) antes de avançar.

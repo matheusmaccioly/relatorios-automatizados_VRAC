@@ -1,144 +1,145 @@
-import { FacultyInputError, type FilterInput } from "../../../../lib/faculty";
-import { getFacultyWorkload } from "../../../../lib/faculty-server";
-import { facultyWorkloadReport } from "../../../../lib/report-data";
+import { paginateDetail } from "../../../../lib/detail-pagination";
+import type { FilterInput } from "../../../../lib/faculty";
+import { getFacultyWorkloadSummary } from "../../../../lib/faculty-server";
+import { facultyWorkloadSummaryReport } from "../../../../lib/report-data";
 import { FacultyReportLinks, facultyReportQuery } from "../report-links";
-import { FilterForm } from "../../filter-form";
-import { AppliedFilters } from "../../applied-filters";
+import { DetailPagination } from "../../detail-pagination";
+import { FilterForm, FilterSelect } from "../../filter-form";
+import { FilterCorrection, loadFilterPage, submittedValue } from "../../filter-page";
+import { ResultHeader, ResultMetrics, ResultNav, ResultNotes, ResultNotice, ResultSection } from "../../result-reading";
 import { ReportChartPanels } from "../../report-chart-panel";
 import { DepartmentFilters } from "../department-filters";
+import { DataTable, workloadValue } from "./data-table";
+import { WorkloadClasses } from "./workload-classes";
 
 export const dynamic = "force-dynamic";
 const path = "/vrac/docentes/carga-horaria";
-const number = new Intl.NumberFormat("pt-BR");
-const value = (amount: number | string | null) => amount === null
-  ? "Ausente"
-  : typeof amount === "number" ? number.format(amount) : amount;
-type Result = Awaited<ReturnType<typeof getFacultyWorkload>>;
+type Result = Awaited<ReturnType<typeof getFacultyWorkloadSummary>>;
 
 export default async function FacultyWorkloadPage({ searchParams }: { searchParams: Promise<FilterInput> }) {
-  let result: Result | undefined;
-  let message = "";
-  try {
-    result = await getFacultyWorkload(await searchParams);
-  } catch (error) {
-    message = error instanceof FacultyInputError ? error.message : "Configure a amostra fictícia de carga horária para abrir a análise.";
-  }
+  const raw = await searchParams;
+  const { data: result, error } = await loadFilterPage(getFacultyWorkloadSummary, raw);
   return (
     <main id="conteudo" className="container dashboard" tabIndex={-1}>
       <div className="data-notice"><p><strong>Dados fictícios.</strong> Ambiente de demonstração.</p></div>
       <header className="page-heading">
         <h1>Carga horária dos docentes</h1>
-        <p>Consulte Horas Reais, CH Contratada e turmas por semestre.</p>
+        <p>Consulte Horas Reais, CH Contratada e turmas por semestre, por lotação no cadastro atual.</p>
       </header>
-      {result ? <WorkloadResults result={result} /> :
+      {result ? <WorkloadResults result={result} raw={raw} error={error} /> :
         <section id="resultados" className="panel message-panel" tabIndex={-1}>
-          <h2>Análise indisponível</h2><p>{message}</p><a href={path}>Voltar aos filtros iniciais</a>
+          <h2>Análise indisponível</h2>
+          <p>Configure a amostra fictícia de carga horária para abrir a análise.</p>
+          <a href="">Tentar novamente</a>
         </section>}
     </main>
   );
 }
-
-function WorkloadResults({ result }: { result: Result }) {
-  const { filters, options, totals, details, distributions, csvHref } = result;
+function WorkloadResults({ result, raw, error }: { result: Result; raw: FilterInput; error?: string }) {
+  const { filters, options, details, distributions, csvHref } = result;
+  const report = facultyWorkloadSummaryReport(result);
+  const query = facultyReportQuery(csvHref);
+  const submitted = error ? raw : undefined;
+  const workloadPage = paginateDetail(details, "docentes-carga", raw);
+  const classesPage = paginateDetail(details, "turmas-carga", raw);
+  const hasCharts = distributions.some(({ rows }) => rows.length > 0);
+  const { semLinha, nulos, parciais } = result.totals;
+  const incompleteHours = (semLinha ?? 0) + (nulos ?? 0) + (parciais ?? 0) > 0;
+  const coverageMessage = !filters.semestre ? "A amostra não contém um semestre disponível para consulta."
+    : !details.length ? "Nenhum vínculo do cadastro atende ao recorte."
+    : incompleteHours ? "A cobertura de carga é incompleta. O total de Horas Reais soma os valores disponíveis."
+    : null;
   return (
     <div className="dashboard-grid">
       <section id="filtros" className="panel filters" tabIndex={-1}>
         <h2>Filtros</h2>
-        <FilterForm action={path}>
-          <DepartmentFilters center={filters.centro} department={filters.departamento}
-            options={options} departmentLabel="Departamento de alocação" />
-          <Select label="Semestre" name="semestre" selected={filters.semestre} options={options.periods} />
-          <Select label="Quadro" name="quadro" selected={filters.quadro} options={options.quadros} all="Todos" />
-          <Select label="Categoria funcional" name="categoria" selected={filters.categoria} options={options.categories} all="Todas" />
-          <Select label="Situação no cadastro" name="situacao" selected={filters.situacao} options={options.situacoes} all="Todas" />
+        <FilterForm action={path} error={error}>
+          <DepartmentFilters center={submittedValue(submitted, "centro", filters.centro)}
+            department={submittedValue(submitted, "departamento", filters.departamento)}
+            options={options} departmentLabel="Departamento no cadastro atual" />
+          <FilterSelect label="Semestre" name="semestre" selected={submittedValue(submitted, "semestre", filters.semestre)} options={options.periods} />
+          <FilterSelect label="Quadro" name="quadro" selected={submittedValue(submitted, "quadro", filters.quadro)} options={options.quadros} all="Todos" />
+          <FilterSelect label="Categoria funcional" name="categoria" selected={submittedValue(submitted, "categoria", filters.categoria)}
+            options={options.categories} all="Todas" />
+          <FilterSelect label="Situação no cadastro" name="situacao" selected={submittedValue(submitted, "situacao", filters.situacao)}
+            options={options.situacoes} all="Todas" />
         </FilterForm>
       </section>
-      <section id="resultados" className="results" aria-labelledby="workload-results" tabIndex={-1}>
-        <div className="results-heading">
-          <h2 id="workload-results">Resultados do recorte</h2>
-          <a className="back-to-filters" href="#filtros">Editar filtros</a>
-          <FacultyReportLinks id="carga-horaria" csvHref={csvHref} csvLabel="CSV de docentes" showOther={details.length > 0} />
-        </div>
-        <AppliedFilters filters={[
-          ["Centro", filters.centro], ["Departamento", filters.departamento], ["Semestre", filters.semestre],
+      {error ? <FilterCorrection /> : <section id="resultados" className="results" aria-labelledby="workload-results" tabIndex={-1}>
+        <ResultHeader id="workload-results" title="Horas e cobertura" filters={[
+          ["Centro", filters.centro], ["Departamento no cadastro atual", filters.departamento],
+          ["Semestre", filters.semestre || "Sem período disponível"],
           ["Quadro", filters.quadro], ["Categoria funcional", filters.categoria], ["Situação", filters.situacao],
-        ]} />
+        ]} actions={
+          <FacultyReportLinks id="carga-horaria" csvHref={csvHref} csvLabel="Docentes (CSV)">
+            <a href={`/vrac/api/relatorios/carga-horaria?${query}&formato=csv&tabela=cobertura`}
+              data-report-download>Cobertura (CSV)</a>
+            <a href={`${csvHref}&tabela=turmas`} data-report-download>Turmas (CSV)</a>
+          </FacultyReportLinks>
+        } />
+        <ResultMetrics className="workload-metrics" items={report.metrics.map(({ label, value: amount, unit }) => ({
+          label,
+          value: amount === null ? "Sem dados" : workloadValue(amount),
+          detail: unit ? "Soma na fonte de carga" : "Vínculos",
+        }))} />
+        {coverageMessage && <ResultNotice>{coverageMessage}</ResultNotice>}
         {details.length ? (
           <>
-            <div className="analysis-metrics">
-              <p>Vínculos docentes: <strong>{value(totals.vinculos)}</strong></p>
-              <p>Horas Reais informadas: <strong>{value(totals.real)}</strong>{totals.partial && " · cobertura parcial"}</p>
-              <p>Vínculos sem Horas Reais informadas: <strong>{value(totals.missing)}</strong></p>
-            </div>
-            <p>Horas Reais vêm da fonte de carga por semestre. A CH Real na disciplina e os créditos aparecem no detalhe de cada turma.</p>
-            <p>O Indicador de CH reproduz a regra do Streamlit. A unidade e as faixas da amostra precisam de conferência antes do uso institucional.</p>
-            <ReportChartPanels report={facultyWorkloadReport(result)} query={facultyReportQuery(csvHref)} categoryLabel="Faixa" />
-            <section className="panel table-panel" aria-label="Carga por docente">
-              <div className="table-heading"><h3>Carga por docente</h3></div>
-              <DataTable label="Carga por docente"
-                headers={["Vínculo fictício", "Departamento", "Quadro", "Categoria", "Horas Reais", "CH Contratada", "Indicador de CH", "Cobertura"]}
-                rows={details.map((row) => [row.id, row.departamento, row.quadro, row.category, row.real,
-                  row.conflict ? "Valores conflitantes" : row.contracted, row.indicator, row.coverage])}
-              />
-            </section>
-            {distributions.map(({ title, rows }) => (
-              <details className="panel table-panel" key={title}>
-                <summary className="table-heading">{title}</summary>
-                <DataTable label={title} headers={["Faixa", "Quadro", "Vínculos"]}
-                  rows={rows.map((row) => [row.label, row.quadro, row.count])}
-                  barMax={Math.max(1, ...rows.map((row) => row.count))} />
-              </details>
-            ))}
-            <section className="panel table-panel" aria-label="Turmas por docente">
-              <div className="table-heading">
-                <h3>Turmas por docente</h3>
-                <a href={`${csvHref}&tabela=turmas`}>Baixar CSV de turmas</a>
-              </div>
-              {details.map((row) => (
-                <details key={row.id}>
-                  <summary className="table-heading">{row.id} · {row.classes.length} turma(s)</summary>
-                  {row.classes.length ? <DataTable label={`Turmas de ${row.id}`}
-                    headers={["Oferta", "Disciplina", "Turma", "Nível", "Créditos", "CH Real na disciplina", "Vagas ocupadas"]}
-                    rows={row.classes.map((item) => [item.oferta, [item.disciplina, item.nome].filter(Boolean).join(" · "),
-                      item.turma, item.nivel, item.creditos, item.chNaDisciplina, item.vagasOcupadas])}
-                  /> : <p className="no-results">Sem turmas registradas no semestre.</p>}
-                </details>
-              ))}
-            </section>
+            <ResultNav items={[
+              ...(hasCharts ? [["graficos-carga", "Gráficos"]] as const : []),
+              ["tabelas-carga", "Carga por docente"],
+              ["turmas-carga", "Turmas por docente"],
+            ]} />
+            {hasCharts && <ResultSection id="graficos-carga" label="Gráficos de carga horária">
+              <ReportChartPanels report={report} query={query} categoryLabel="Faixa" />
+            </ResultSection>}
+            <ResultSection id="tabelas-carga" label="Tabelas de carga horária">
+              <section id={workloadPage.anchor} className="panel table-panel" aria-label="Carga por docente" tabIndex={-1}>
+                <div className="table-heading"><h3>Carga por docente</h3></div>
+                <DataTable label="Vínculos e cobertura"
+                  headers={["Vínculo fictício", "Departamento", "Quadro", "Categoria", "Horas Reais", "CH Contratada", "Indicador de CH", "Cobertura"]}
+                  rows={workloadPage.rows.map((row) => [row.id, row.departamento, row.quadro, row.category, row.real,
+                    row.conflict ? "Valores conflitantes" : row.contracted, row.indicator, row.coverage])}
+                />
+                <DetailPagination page={workloadPage} path={path} query={query} raw={raw} label="Carga por docente" />
+              </section>
+              {distributions.map(({ title, rows }, index) => {
+                if (!rows.length) return null;
+                const page = paginateDetail<(typeof rows)[number]>(rows, `distribuicao-carga-${index + 1}`, raw);
+                const barMax = rows.reduce((max, row) => Math.max(max, row.count), 1);
+                return (
+                  <details id={page.anchor} className="panel table-panel" key={title} open={page.requested} tabIndex={-1}>
+                    <summary className="table-heading">{title}</summary>
+                    <DataTable label={title} headers={["Faixa", "Quadro", "Vínculos"]}
+                      rows={page.rows.map((row) => [row.label, row.quadro, row.count])} barMax={barMax} />
+                    <DetailPagination page={page} path={path} query={query} raw={raw} label={title} />
+                  </details>
+                );
+              })}
+            </ResultSection>
+            <ResultSection id="turmas-carga" label="Detalhe das turmas">
+              <section id={classesPage.anchor} className="panel table-panel" aria-labelledby="turmas-carga-titulo" tabIndex={-1}>
+                <div className="table-heading">
+                  <h3 id="turmas-carga-titulo">Turmas por docente</h3>
+                  <a href={`${csvHref}&tabela=turmas`} data-report-download>Baixar CSV de turmas</a>
+                </div>
+                <noscript><p className="no-results">As disciplinas do recorte estão disponíveis no CSV de turmas.</p></noscript>
+                {classesPage.rows.map(({ id, classCount }) => {
+                  const params = new URLSearchParams(query);
+                  params.set("vinculoId", id);
+                  const href = `/vrac/api/docentes/carga-horaria/turmas?${params}`;
+                  return <WorkloadClasses key={href} id={id} count={classCount} href={href} />;
+                })}
+                <DetailPagination page={classesPage} path={path} query={query} raw={raw} label="Turmas por docente" />
+              </section>
+            </ResultSection>
           </>
-        ) : <p className="no-results">Nenhum vínculo com registro de carga horária neste recorte.</p>}
-      </section>
+        ) : null}
+        <ResultNotes notes={[
+          ...report.notes.filter((note) => note !== coverageMessage),
+          "A unidade de Horas Reais e as faixas do Indicador de CH precisam de validação institucional.",
+        ]} />
+      </section>}
     </div>
   );
-}
-
-function DataTable({ label, headers, rows, barMax }: {
-  label: string; headers: string[]; rows: (string | number | null)[][]; barMax?: number;
-}) {
-  return (
-    <div className="table-wrap" role="region" aria-label={label} tabIndex={0}>
-      <table>
-        <thead><tr>{headers.map((header) => <th scope="col" key={header}>{header}</th>)}</tr></thead>
-        <tbody>{rows.map((row, index) => (
-          <tr key={index}>{row.map((cell, column) =>
-            barMax && column === headers.length - 1 && typeof cell === "number" ? (
-              <td className="table-number" key={headers[column]}>
-                <span className="bar-track" aria-hidden="true">
-                  <span className="bar-fill" style={{ width: `${100 * cell / barMax}%` }} />
-                </span><span>{value(cell)}</span>
-              </td>
-            ) : <td key={headers[column]}>{value(cell)}</td>)}</tr>
-        ))}</tbody>
-      </table>
-    </div>
-  );
-}
-
-function Select({ label, name, selected, options, all }: {
-  label: string; name: string; selected: string; options: string[]; all?: string;
-}) {
-  return <label>{label}<select name={name} defaultValue={selected}>
-    {all && <option value="">{all}</option>}
-    {options.map((item) => <option key={item}>{item}</option>)}
-  </select></label>;
 }

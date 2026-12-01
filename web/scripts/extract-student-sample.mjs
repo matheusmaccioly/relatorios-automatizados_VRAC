@@ -11,9 +11,10 @@ for (const table of ["V_SAU_PERIODO_SITUACAO", "V_SAU_ALUNO_PRINCIPAL", "v_bolsa
   db.exec("CREATE TABLE " + table + " (" + insert[1] + ")");
   db.exec("INSERT INTO " + table + " VALUES " + insert[2].replace(/\bN'/gu, "'"));
 }
+// Uma linha por matrícula no mapa evita multiplicar os registros nas junções.
 const ids = `WITH ids AS (
   SELECT NOMATALU, 'fixture-student-' || DENSE_RANK() OVER (ORDER BY NOMATALU) AS id
-  FROM V_SAU_ALUNO_PRINCIPAL
+  FROM (SELECT DISTINCT NOMATALU FROM V_SAU_ALUNO_PRINCIPAL)
 )`;
 const cadastro = db.prepare(ids + `
   SELECT i.id, CAST(c.[PERÍODO_INGRESSO] AS TEXT) AS ingresso

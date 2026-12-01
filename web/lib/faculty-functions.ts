@@ -1,6 +1,6 @@
 import {
   computeFacultyOverview, csvCell, FacultyInputError, facultyFilterHref, isFacultyCadre,
-  parseFacultyFilters, type FacultyRegisterRow, type FilterInput,
+  parseFacultyFilters, resolveFacultyFilters, type FacultyRegisterRow, type FilterInput,
 } from "./faculty";
 import { facultySemester } from "./faculty-history";
 
@@ -21,12 +21,21 @@ const unknown = "Não informado";
 const monthPattern = /^\d{4}-(0[1-9]|1[0-2])$/u;
 const sorted = (values: Iterable<string>) => [...new Set(values)].sort((a, b) => a.localeCompare(b, "pt-BR"));
 
-export function computeFacultyFunctions(register: FunctionsRegisterRow[], source: FunctionEvent[], raw: FilterInput) {
-  const { filters, options } = computeFacultyOverview(register, parseFacultyFilters(raw));
+export function prepareFacultyFunctionsSample(register: FunctionsRegisterRow[], source: FunctionEvent[]) {
+  const { options } = computeFacultyOverview(register, {});
   const eligible = register.filter((row) => isFacultyCadre(row.quadro));
   const categories = sorted(eligible.map((row) => row.categoria?.trim() || unknown));
-  const validEvents = source.filter((event) => monthPattern.test(event.competencia));
-  const periods = sorted(validEvents.map((event) => facultySemester(event.competencia)));
+  const validEvents = source.filter((event) => monthPattern.test(event.competencia))
+    .map((event) => ({ event, semester: facultySemester(event.competencia) }));
+  const periods = sorted(validEvents.map(({ semester }) => semester));
+  return { eligible, validEvents, options: { ...options, categories, periods } };
+}
+
+type FunctionsSample = ReturnType<typeof prepareFacultyFunctionsSample>;
+
+export function facultyFunctionsCacheScope(raw: FilterInput, { options }: FunctionsSample) {
+  const filters = resolveFacultyFilters(options, parseFacultyFilters(raw));
+  const { categories, periods } = options;
   function selected(field: string, choices: string[], fallback = "") {
     const value = raw[field] ?? fallback;
     if (typeof value !== "string" || (value !== "" && !choices.includes(value))) {
@@ -38,6 +47,19 @@ export function computeFacultyFunctions(register: FunctionsRegisterRow[], source
   const last = selected("fim", periods, periods.at(-1)) || periods.at(-1) || "";
   const category = selected("categoria", categories);
   if (first > last) throw new FacultyInputError("O semestre inicial deve vir antes do final.");
+  const scope = { ...filters, inicio: first, fim: last, categoria: category };
+  return { key: JSON.stringify(scope), scope };
+}
+
+export function computeFacultyFunctions(register: FunctionsRegisterRow[], source: FunctionEvent[], raw: FilterInput) {
+  const sample = prepareFacultyFunctionsSample(register, source);
+  return computeFacultyFunctionsForScope(sample, facultyFunctionsCacheScope(raw, sample).scope);
+}
+
+export function computeFacultyFunctionsForScope(
+  { options, eligible, validEvents }: FunctionsSample, scope: ReturnType<typeof facultyFunctionsCacheScope>["scope"],
+) {
+  const { inicio: first, fim: last, categoria: category, ...filters } = scope;
   const departments = new Set(options.departamentos
     .filter((row) => !filters.centro || filters.centro === row.centro)
     .map((row) => row.departamento));
@@ -52,10 +74,9 @@ export function computeFacultyFunctions(register: FunctionsRegisterRow[], source
     members.set(row.vinculoId, row);
   }
   const counts = new Map<string, number>();
-  const events = validEvents.flatMap((event) => {
+  const events = validEvents.flatMap(({ event, semester }) => {
     const member = members.get(event.vinculoId);
-    const period = facultySemester(event.competencia);
-    if (!member || period < first || period > last) return [];
+    if (!member || semester < first || semester > last) return [];
     counts.set(event.vinculoId, (counts.get(event.vinculoId) ?? 0) + 1);
     return [{
       ...event,
@@ -91,8 +112,8 @@ export function computeFacultyFunctions(register: FunctionsRegisterRow[], source
   };
   const params = new URLSearchParams({ inicio: first, fim: last, categoria: category });
   return {
-    filters: { ...filters, inicio: first, fim: last, categoria: category },
-    options: { ...options, categories, periods },
+    filters: scope,
+    options,
     totals, events, comparison,
     byCadre: sorted(events.map((event) => event.quadro)).map((quadro) => {
       const population = events.filter((event) => event.quadro === quadro);

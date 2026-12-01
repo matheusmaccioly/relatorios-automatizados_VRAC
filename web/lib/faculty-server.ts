@@ -1,15 +1,33 @@
 import "server-only";
 
 import sql from "mssql";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { isAbsolute } from "node:path";
-import { computeFacultyComparison } from "./faculty-comparison";
-import { computeFacultyHistory, type HistoryRow } from "./faculty-history";
-import { computeFacultyFunctions, type FunctionEvent, type FunctionsRegisterRow } from "./faculty-functions";
-import { computeFacultyWorkload, type TeachingAllocation, type WorkloadRow } from "./faculty-workload";
 import {
-  computeFacultyOverview,
+  computeFacultyComparisonForScope, facultyComparisonCacheScope, prepareFacultyComparison,
+} from "./faculty-comparison";
+import {
+  computePreparedFacultyHistory, facultyHistoryCacheScope, prepareFacultyHistory, type HistoryRow,
+} from "./faculty-history";
+import {
+  computeFacultyFunctionsForScope, facultyFunctionsCacheScope, prepareFacultyFunctionsSample,
+  type FunctionEvent, type FunctionsRegisterRow,
+} from "./faculty-functions";
+import {
+  computeFacultyWorkloadSummary, facultyWorkloadCacheScope, facultyWorkloadClassesFromSummary,
+  facultyWorkloadDefaults, facultyWorkloadWithClasses,
+  type TeachingAllocation, type WorkloadRow,
+} from "./faculty-workload";
+import { processFileScopeCache, processVersionedScopeCache } from "./file-scope-cache";
+import { departmentRows, requireDepartmentAccess } from "./vrac-access";
+import type { DepartmentAccess } from "./vrac-auth";
+import {
+  FacultyInputError,
+  computeFacultyOverviewForScope,
   parseFacultyFilters,
+  prepareFacultyOverview,
+  resolveFacultyFilters,
   type FacultyRegisterRow,
   type FilterInput,
 } from "./faculty";
@@ -63,19 +81,38 @@ const facultyRegisterQuery = `
   FROM vrac.vw_docentes_cadastro
 `;
 
-async function readFacultyRegister(includeCategory = false): Promise<FacultyRegisterRow[]> {
-  if (process.env.VRAC_DATA_MODE === "synthetic-file") {
-    const path = process.env.VRAC_SYNTHETIC_FACULTY_FILE;
-    if (!path || !isAbsolute(path)) throw new Error("Informe o caminho absoluto da amostra.");
-    const rows: unknown = JSON.parse(await readFile(path, "utf8"));
-    if (!Array.isArray(rows) || !rows.every(isSyntheticRegisterRow)) {
-      throw new Error("A amostra fictícia possui formato inválido.");
-    }
-    return rows;
+async function readFacultyRegisterFile(path: string): Promise<FacultyRegisterRow[]> {
+  const rows: unknown = JSON.parse(await readFile(path, "utf8"));
+  if (!Array.isArray(rows) || !rows.every(isSyntheticRegisterRow)) {
+    throw new Error("A amostra fictícia possui formato inválido.");
   }
+  return rows;
+}
+
+function facultyRegisterPath() {
+  const path = process.env.VRAC_SYNTHETIC_FACULTY_FILE;
+  if (!path || !isAbsolute(path)) throw new Error("Informe o caminho absoluto da amostra.");
+  return path;
+}
+
+async function readFacultyRegisterSql(includeCategory: boolean, access: DepartmentAccess): Promise<FacultyRegisterRow[]> {
   const pool = await getPool();
   const query = includeCategory ? facultyComparisonQuery : facultyRegisterQuery;
-  return (await pool.request().query<FacultyRegisterRow>(query)).recordset;
+  const request = pool.request();
+  const parameters = [...(access.departments ?? [])].map((department, index) => {
+    const name = `department${index}`;
+    request.input(name, department);
+    return `@${name}`;
+  });
+  const filter = parameters.length ? `WHERE departamento_alocacao IN (${parameters.join(", ")})` : "";
+  return (await request.query<FacultyRegisterRow>(query + filter)).recordset;
+}
+
+function facultyRegisterVersion(rows: FacultyRegisterRow[]) {
+  // A projeção não possui ordem garantida nem uma versão própria.
+  const signatures = rows.map(({ departamento, quadro, situacao, vinculoId, categoria }) =>
+    JSON.stringify({ departamento, quadro, situacao, vinculoId, categoria })).sort();
+  return createHash("sha256").update(signatures.join("\n")).digest("hex");
 }
 
 function isSyntheticRegisterRow(value: unknown): value is FacultyRegisterRow {
@@ -92,25 +129,60 @@ const facultyComparisonQuery = `
   FROM vrac.vw_docentes_cadastro
 `;
 
+type OverviewSample = ReturnType<typeof prepareFacultyOverview>;
+type OverviewResult = ReturnType<typeof computeFacultyOverviewForScope>;
+type ComparisonSample = ReturnType<typeof prepareFacultyComparison>;
+type ComparisonResult = ReturnType<typeof computeFacultyComparisonForScope>;
+
 export async function getFacultyOverview(raw: FilterInput) {
-  const filters = parseFacultyFilters(raw);
-  return computeFacultyOverview(await readFacultyRegister(), filters);
+  const access = await requireDepartmentAccess();
+  const selected = parseFacultyFilters(raw);
+  const resolve = ({ options }: OverviewSample) => {
+    const scope = resolveFacultyFilters(options, selected);
+    return { key: JSON.stringify(scope), scope };
+  };
+  if (process.env.VRAC_DATA_MODE === "synthetic-file") {
+    return processFileScopeCache<OverviewSample, OverviewResult>("overview", async (path) =>
+      prepareFacultyOverview(departmentRows(await readFacultyRegisterFile(path), access)), access.key)
+      .get(facultyRegisterPath(), resolve, computeFacultyOverviewForScope);
+  }
+  const rows = await readFacultyRegisterSql(false, access);
+  return processVersionedScopeCache<FacultyRegisterRow[], OverviewSample, OverviewResult>(
+    "sql-overview", prepareFacultyOverview, access.key,
+  ).get(facultyRegisterVersion(rows), rows, resolve, computeFacultyOverviewForScope);
 }
 
 export async function getFacultyComparison(raw: FilterInput) {
-  return computeFacultyComparison(await readFacultyRegister(true), raw);
+  const access = await requireDepartmentAccess();
+  const resolve = (sample: ComparisonSample) => facultyComparisonCacheScope(raw, sample);
+  if (process.env.VRAC_DATA_MODE === "synthetic-file") {
+    return processFileScopeCache<ComparisonSample, ComparisonResult>("comparison", async (path) =>
+      prepareFacultyComparison(departmentRows(await readFacultyRegisterFile(path), access)), access.key)
+      .get(facultyRegisterPath(), resolve, computeFacultyComparisonForScope);
+  }
+  const rows = await readFacultyRegisterSql(true, access);
+  return processVersionedScopeCache<FacultyRegisterRow[], ComparisonSample, ComparisonResult>(
+    "sql-comparison", prepareFacultyComparison, access.key,
+  ).get(facultyRegisterVersion(rows), rows, resolve, computeFacultyComparisonForScope);
 }
 
-export async function getFacultyHistory(raw: FilterInput) {
-  const path = process.env.VRAC_SYNTHETIC_HISTORY_FILE;
-  if (process.env.VRAC_DATA_MODE !== "synthetic-file" || !path || !isAbsolute(path)) {
-    throw new Error("Selecione a amostra fictícia do histórico.");
-  }
+async function readHistorySample(path: string, access: DepartmentAccess) {
   const rows: unknown = JSON.parse(await readFile(path, "utf8"));
   if (!Array.isArray(rows) || !rows.every(isSyntheticHistoryRow)) {
     throw new Error("A amostra fictícia do histórico possui formato inválido.");
   }
-  return computeFacultyHistory(rows, raw);
+  return prepareFacultyHistory(departmentRows(rows, access));
+}
+
+export async function getFacultyHistory(raw: FilterInput) {
+  const access = await requireDepartmentAccess();
+  const path = process.env.VRAC_SYNTHETIC_HISTORY_FILE;
+  if (process.env.VRAC_DATA_MODE !== "synthetic-file" || !path || !isAbsolute(path)) {
+    throw new Error("Selecione a amostra fictícia do histórico.");
+  }
+  return processFileScopeCache<Awaited<ReturnType<typeof readHistorySample>>, ReturnType<typeof computePreparedFacultyHistory>>(
+    "history", (file) => readHistorySample(file, access), access.key,
+  ).get(path, (sample) => facultyHistoryCacheScope(sample, raw), computePreparedFacultyHistory);
 }
 
 function isSyntheticHistoryRow(value: unknown): value is HistoryRow {
@@ -122,11 +194,7 @@ function isSyntheticHistoryRow(value: unknown): value is HistoryRow {
       .every((field) => field === null || typeof field === "string");
 }
 
-export async function getFacultyFunctions(raw: FilterInput) {
-  const path = process.env.VRAC_SYNTHETIC_FUNCTIONS_FILE;
-  if (process.env.VRAC_DATA_MODE !== "synthetic-file" || !path || !isAbsolute(path)) {
-    throw new Error("Selecione a amostra fictícia de gratificações e funções.");
-  }
+async function readFunctionsSample(path: string, access: DepartmentAccess) {
   const sample: unknown = JSON.parse(await readFile(path, "utf8"));
   if (typeof sample !== "object" || sample === null) throw new Error("Amostra fictícia inválida.");
   const { cadastro, gratificacoes } = sample as Record<string, unknown>;
@@ -135,7 +203,21 @@ export async function getFacultyFunctions(raw: FilterInput) {
       !Array.isArray(gratificacoes) || !gratificacoes.every(isFunctionEvent)) {
     throw new Error("A amostra fictícia de gratificações possui formato inválido.");
   }
-  return computeFacultyFunctions(cadastro, gratificacoes, raw);
+  const scopedRegister = departmentRows(cadastro, access);
+  const ids = new Set(scopedRegister.map((row) => row.vinculoId));
+  return prepareFacultyFunctionsSample(scopedRegister,
+    access.departments ? gratificacoes.filter((row) => ids.has(row.vinculoId)) : gratificacoes);
+}
+
+export async function getFacultyFunctions(raw: FilterInput) {
+  const access = await requireDepartmentAccess();
+  const path = process.env.VRAC_SYNTHETIC_FUNCTIONS_FILE;
+  if (process.env.VRAC_DATA_MODE !== "synthetic-file" || !path || !isAbsolute(path)) {
+    throw new Error("Selecione a amostra fictícia de gratificações e funções.");
+  }
+  return processFileScopeCache<Awaited<ReturnType<typeof readFunctionsSample>>, ReturnType<typeof computeFacultyFunctionsForScope>>(
+    "functions", (file) => readFunctionsSample(file, access), access.key,
+  ).get(path, (sample) => facultyFunctionsCacheScope(raw, sample), computeFacultyFunctionsForScope);
 }
 
 function isFunctionsRegisterRow(value: unknown): value is FunctionsRegisterRow {
@@ -152,11 +234,7 @@ function isFunctionEvent(value: unknown): value is FunctionEvent {
     [row.distribuicao, row.gratificacao, row.papel].every((field) => field === null || typeof field === "string");
 }
 
-export async function getFacultyWorkload(raw: FilterInput) {
-  const path = process.env.VRAC_SYNTHETIC_WORKLOAD_FILE;
-  if (process.env.VRAC_DATA_MODE !== "synthetic-file" || !path || !isAbsolute(path)) {
-    throw new Error("Selecione a amostra fictícia de carga horária.");
-  }
+async function readWorkloadSample(path: string, access: DepartmentAccess) {
   const sample: unknown = JSON.parse(await readFile(path, "utf8"));
   if (typeof sample !== "object" || sample === null) throw new Error("Amostra fictícia inválida.");
   const { cadastro, horas, turmas } = sample as Record<string, unknown>;
@@ -166,7 +244,54 @@ export async function getFacultyWorkload(raw: FilterInput) {
       !Array.isArray(turmas) || !turmas.every(isTeachingAllocation)) {
     throw new Error("A amostra fictícia de carga horária possui formato inválido.");
   }
-  return computeFacultyWorkload(cadastro, horas, turmas, raw);
+  const scopedRegister = departmentRows(cadastro, access);
+  const ids = new Set(scopedRegister.map((row) => row.vinculoId));
+  const workload = access.departments ? horas.filter((row) => ids.has(row.vinculoId)) : horas;
+  const classes = access.departments ? turmas.filter((row) => ids.has(row.vinculoId)) : turmas;
+  return { cadastro: scopedRegister, horas: workload, turmas: classes,
+    defaults: facultyWorkloadDefaults(scopedRegister, workload, classes) };
+}
+
+type WorkloadSample = Awaited<ReturnType<typeof readWorkloadSample>>;
+type CachedWorkload = {
+  summary: ReturnType<typeof computeFacultyWorkloadSummary>;
+  turmas: TeachingAllocation[];
+  full?: ReturnType<typeof facultyWorkloadWithClasses>;
+};
+
+async function getWorkloadScope(raw: FilterInput) {
+  const access = await requireDepartmentAccess();
+  const path = process.env.VRAC_SYNTHETIC_WORKLOAD_FILE;
+  if (process.env.VRAC_DATA_MODE !== "synthetic-file" || !path || !isAbsolute(path)) {
+    throw new Error("Selecione a amostra fictícia de carga horária.");
+  }
+  return processFileScopeCache<WorkloadSample, CachedWorkload>(
+    "workload", (file) => readWorkloadSample(file, access), access.key,
+  ).get(path, (sample) => facultyWorkloadCacheScope(raw, sample.defaults),
+    ({ cadastro, horas, turmas }, scope) => ({
+      summary: computeFacultyWorkloadSummary(cadastro, horas, turmas, scope),
+      turmas,
+    }));
+}
+
+export async function getFacultyWorkload(raw: FilterInput) {
+  const cached = await getWorkloadScope(raw);
+  return cached.full ??= facultyWorkloadWithClasses(cached.summary, cached.turmas);
+}
+
+export async function getFacultyWorkloadSummary(raw: FilterInput) {
+  return (await getWorkloadScope(raw)).summary;
+}
+
+export async function getFacultyWorkloadClasses(raw: FilterInput) {
+  const id = raw.vinculoId;
+  if (!isFixtureLinkId(id)) throw new FacultyInputError("Selecione um vínculo válido.");
+  const { summary, turmas, full } = await getWorkloadScope(raw);
+  const classes = full ? full.details.find((row) => row.id === id)?.classes ?? null
+    : facultyWorkloadClassesFromSummary(summary, turmas, id);
+  return classes?.map(({ vinculoId, semestre, oferta, disciplina, nome, turma, nivel, creditos, chNaDisciplina, vagasOcupadas }) => ({
+    vinculoId, semestre, oferta, disciplina, nome, turma, nivel, creditos, chNaDisciplina, vagasOcupadas,
+  })) ?? null;
 }
 
 function isWorkloadRow(value: unknown): value is WorkloadRow {
@@ -186,8 +311,12 @@ function isTeachingAllocation(value: unknown): value is TeachingAllocation {
 }
 
 function hasWorkloadKey(row: Record<string, unknown>) {
-  return typeof row.vinculoId === "string" && /^fixture-link-\d+$/u.test(row.vinculoId) &&
+  return isFixtureLinkId(row.vinculoId) &&
     typeof row.semestre === "string" && /^\d{4}\.[12]$/u.test(row.semestre);
+}
+
+function isFixtureLinkId(value: unknown): value is string {
+  return typeof value === "string" && /^fixture-link-\d+$/u.test(value);
 }
 
 function isNullableNumber(value: unknown) {

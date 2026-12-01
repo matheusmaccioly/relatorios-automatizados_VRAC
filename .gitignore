@@ -15,6 +15,7 @@ build/
 dist/
 /web/node_modules/
 /web/.next/
+/web/.pdf-worker/
 /web/scripts/portal/.next/
 /web/next-env.d.ts
 /web/*.tsbuildinfo
@@ -33,6 +34,7 @@ secrets.toml
 # do projeto continuam compartilháveis. Arquivos já rastreados seguem no Git.
 *.yaml
 *.yml
+!/web/compose.synthetic.yaml
 *.toml
 !*.example.yaml
 !*.example.yml

@@ -78,8 +78,7 @@ function pivot(table: AnalysisTable | undefined, title: string, kind: ReportChar
 // O relatório usa as mesmas medidas já calculadas pelas análises do Next.js.
 const hasLongCategories = (chart: ReportChart) => chart.rows.length > 8 || chart.rows.some((row) => row.label.length > 14);
 const adaptiveStack = (chart: ReportChart): ReportChart => hasLongCategories(chart) ? chart : { ...chart, kind: "stacked-column" };
-const studentSeries = ["Quantidade Alunos Matriculados (MT e MC)", "Quantidade Bolsistas Matriculados (MT e MC)",
-  "Quantidade Formados", "Quantidade Ingressantes no(s) Curso(s)"];
+const studentSeries = ["Matriculados (MT/MC)", "Bolsistas matriculados", "Formados", "Ingressantes"];
 
 export function reportCharts(report: AnalysisReport): ReportChart[] {
   const table = (id: string) => report.tables.find((item) => item.id === id);
@@ -101,7 +100,7 @@ export function reportCharts(report: AnalysisReport): ReportChart[] {
       ...fromTable(chartTable("participacao"), "bar", [0], [1], "%"),
     ];
     case "historico": return [
-      ...monthly(fromTable(table("mensal"), "line", [1], [2], "Pessoas distintas", "Quantidade de professores ativos ao longo do tempo"))
+      ...monthly(fromTable(table("mensal"), "line", [1], [2], "Pessoas distintas", "Docentes ativos por competência"))
         .map((chart) => ({ ...chart, labels: ["Total"] })),
       ...monthly(cadreChart("mensal-quadro", "stacked-column", "Presenças por quadro")).map((chart) => ({ ...chart, legend: true })),
       ...fromTable(table("semestral"), "line", [0], [1], "Pessoas distintas", "Total de pessoas distintas por semestre")
@@ -115,12 +114,12 @@ export function reportCharts(report: AnalysisReport): ReportChart[] {
       latest.sort((a, b) => Number(b[2] ?? -1) - Number(a[2] ?? -1) || chartText(a[0]).localeCompare(chartText(b[0]), "pt-BR"));
       return [
         ...fromTable(table("semestral"), "line", [0], [1, 2, 3, 4], "Matrículas acadêmicas distintas",
-          "Alunos e Bolsistas Matriculados, Formados e Ingressantes por Ano e Semestre")
+          "Matriculados, bolsistas, formados e ingressantes por semestre")
           .map((chart) => ({ ...chart, labels: studentSeries })),
-        ...pivot(courses, "Alunos Matriculados (MT e MC) por Curso e por Ano e Semestre", "line", "Matrículas acadêmicas distintas", 1, 0, 2, null),
+        ...pivot(courses, "Matrículas (MT/MC) por curso e semestre", "line", "Matrículas acadêmicas distintas", 1, 0, 2, null),
         ...(courses && latest.length > 1 && latest.some((row) => typeof row[2] === "number")
           ? fromTable({ ...courses, id: "matriculados-ultimo-semestre", rows: latest }, "bar", [0], [2], "Matrículas acadêmicas distintas",
-            `Matriculados por curso em ${semester}`) : []),
+            `Matriculados por curso em ${semester}`).map((chart) => ({ ...chart, category: "Curso" })) : []),
       ];
     }
     case "bolsas": return scholarshipCharts(report).filter((chart) => chart.rows.length)
@@ -138,10 +137,10 @@ export function reportCharts(report: AnalysisReport): ReportChart[] {
       const multiple = new Set(months?.rows.map((row) => row[1])).size > 1;
       return [
         ...(multiple ? pivot(functions, functions?.title ?? "", "stacked", "Vínculos", 0, 1, 2, 0).map(adaptiveStack)
-          : fromTable(table("resumo-1"), "bar", [0], [1], "Vínculos", "Quantidade de professores com gratificação por função")),
-        ...fromTable(table("resumo-2"), "bar", [0], [1], "Vínculos", "Quantidade de professores distintos com gratificação por departamento"),
+          : fromTable(table("resumo-1"), "bar", [0], [1], "Vínculos", "Vínculos com gratificação por função")),
+        ...fromTable(table("resumo-2"), "bar", [0], [1], "Vínculos", "Vínculos com gratificação por departamento"),
         ...monthly(multiple ? pivot(months, months?.title ?? "", "line", "Vínculos", 0, 1, 2, 0)
-          : fromTable(table("resumo-3"), "line", [0], [1], "Vínculos", "Quantidade de professores que receberam gratificações no período")),
+          : fromTable(table("resumo-3"), "line", [0], [1], "Vínculos", "Vínculos com gratificação por competência")),
       ];
     }
     case "carga-horaria": {
@@ -151,8 +150,7 @@ export function reportCharts(report: AnalysisReport): ReportChart[] {
       const colors = ["#0081AD", "#BF6000", "#7817B1", "#00A2AC", "#BE002D", "#000000", "#FFB52F"];
       return distributions.flatMap((item, index) => {
         if (cadres.length === 1) {
-          const titles = ["Quantidade de professores por Indicador de CH", "Quantidade de professores por Horas Reais",
-            "Quantidade de professores distintos por CH Contratada"];
+          const titles = ["Vínculos por Indicador de CH", "Vínculos por Horas Reais", "Vínculos por CH Contratada"];
           const sorted = index === 0 ? item : { ...item, rows: [...item.rows].sort((a, b) => Number(b[2]) - Number(a[2])) };
           return fromTable(sorted, index === 0 ? "bar" : "centered-bar", [0], [2], "Vínculos", titles[index]);
         }

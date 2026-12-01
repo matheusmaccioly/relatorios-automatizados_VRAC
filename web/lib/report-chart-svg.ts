@@ -17,8 +17,9 @@ export function reportChartSvg(chart: ReportChart, { width: minimumWidth, report
     rect(x, y, w, h, fill, radius = 0) {
       elements.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${radius}" fill="${fill}"/>`);
     },
-    line(x, y, x2, y2, stroke, thickness) {
-      elements.push(`<path d="M${x} ${y}L${x2} ${y2}" stroke="${stroke}" stroke-width="${thickness}"/>`);
+    line(x, y, x2, y2, stroke, thickness, pattern) {
+      const dash = pattern ? ` stroke-dasharray="${pattern.join(" ")}"` : "";
+      elements.push(`<path d="M${x} ${y}L${x2} ${y2}" stroke="${stroke}" stroke-width="${thickness}"${dash}/>`);
     },
     dot(x, y, radius, fill) {
       elements.push(`<circle cx="${x}" cy="${y}" r="${radius}" fill="${fill}"/>`);

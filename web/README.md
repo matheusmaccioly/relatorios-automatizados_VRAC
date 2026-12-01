@@ -8,10 +8,95 @@ centros segue o cadastro do Streamlit. Departamentos sem correspondência
 aparecem como “Centro não informado”.
 
 Em `/vrac/docentes/comparacao`, selecione quadros e categorias funcionais
-para comparar dois grupos por departamento. A participação é calculada
-quando um grupo está contido no outro e a base é maior que zero. A amostra
+para comparar dois grupos por departamento. A participação usa a direção
+do total e exige inclusão e base positiva em cada departamento. A amostra
 do Caio traz `PRINCIPAL`, enquanto a regra do painel define QP pelo valor
-`PROF PRINCIPAL`. Na amostra, escolha o quadro desejado no formulário.
+`PROF PRINCIPAL`. Na amostra, selecione um quadro ou uma categoria em pelo
+menos um grupo para calcular e exportar. O consolidado registra essa pendência.
+
+## SSO e permissões por departamento
+
+O modo padrão é `sso`. Registre o callback `/vrac/auth/callback` e
+o retorno de logout `/vrac/auth/saiu` no cliente público do Portal
+Administrativo, com a origem HTTPS indicada em `VRAC_BASE_URL`.
+O login usa OIDC com PKCE S256 e o escopo `openid profile allow:PORTALADM`.
+A descoberta do provedor deve publicar o JWKS, que o Next.js usa para
+validar o token de identidade. A identidade confirmada no UserInfo
+determina as permissões na aplicação.
+
+| Variável | Valor esperado |
+| --- | --- |
+| `VRAC_AUTH_MODE` | `sso` para integração. `demo` explícito para demonstração local com dados fictícios. |
+| `VRAC_BASE_URL` | Origem HTTPS da aplicação no portal, sem caminho. |
+| `VRAC_OIDC_AUTHORITY` | URL HTTPS do emissor OIDC aprovado pela DSI. |
+| `VRAC_OIDC_CLIENT_ID` | Identificador do cliente público cadastrado para o VRAC. |
+| `VRAC_SESSION_KEY` | Chave aleatória de 32 bytes em hexadecimal, fornecida pela configuração protegida do ambiente. |
+| `VRAC_DEPARTMENT_GRANTS` | Objeto JSON de `sub` OIDC para departamentos. Uma chave ausente ou lista vazia nega acesso. |
+
+Este exemplo usa identidades fictícias. Configure as atribuições reais no
+ambiente protegido da DSI.
+
+```json
+{
+  "PORTALADM fixture-leitor": ["ADM", "INF"],
+  "PORTALADM fixture-todos": ["*"]
+}
+```
+
+Em contas com acesso por departamento, “Todos” representa os departamentos
+autorizados. Filtros, indicadores, cache, anexos e downloads usam o mesmo
+escopo. Em Pagantes × Bolsistas, contas restritas veem os agregados dos
+departamentos autorizados que constam no extrato. O relatório consolidado
+pede um departamento quando há mais de um autorizado. Movimentos de bolsa
+com lotação ambígua no semestre ficam fora dos recortes restritos.
+
+As permissões são consultadas a cada requisição. Atualize a configuração
+e reinicie o serviço para mudar as atribuições. As sessões usam cookies
+cifrados, com `Secure`, `HttpOnly` e validade de oito horas. Alterar a
+chave de sessão invalida os cookies emitidos com a chave anterior.
+
+## Executar a demonstração em container
+
+Com Docker em modo de containers Linux e Docker Compose, abra o PowerShell
+na raiz do repositório. Aponte para uma pasta fora do repositório com os
+cinco JSONs fictícios do lote `ce22d45` descritos na próxima seção.
+
+```powershell
+$env:VRAC_FIXTURES_DIR = 'C:\caminho\amostras-ficticias'
+docker compose -f web/compose.synthetic.yaml up --build
+```
+
+Abra [Início do VRAC](http://127.0.0.1:8080/vrac). Para usar outra porta
+na máquina, defina `VRAC_HOST_PORT` antes de subir. O Next.js escuta na
+porta 8080 dentro do container por padrão, com o usuário `node` e
+com logs na saída padrão do processo.
+
+O Compose monta a pasta como `/fixtures` em modo somente leitura. Se
+houver um TSV fictício de Pagantes nessa pasta, defina
+`$env:VRAC_SYNTHETIC_PAYMENTS_FILE = '/fixtures/pagantes.tsv'` antes de
+subir. Os nomes dos cinco JSONs podem ser configurados na execução da
+imagem pelas variáveis `VRAC_SYNTHETIC_*_FILE`, com caminhos do container.
+Em um host Linux, os arquivos montados precisam estar legíveis para o
+usuário `node` do container (UID 1000).
+
+O Dockerfile usa a raiz do repositório como contexto e inclui na imagem
+os arquivos compilados do Next.js, o worker do PDF, os recursos de marca
+e as dependências de produção. As amostras são montadas na execução.
+O Compose roda com sistema de arquivos do container somente leitura.
+Para encerrar a demonstração, execute
+`docker compose -f web/compose.synthetic.yaml down`.
+
+### Checagem do processo
+
+`GET /saude` responde com HTTP 200 e JSON `{"ok":true}`, sem sessão
+e sem cache. Quando a DSI informa `VRAC_VERSAO` na execução, a resposta
+inclui o campo `versao` com o identificador da build. É uma checagem do
+processo Next.js, independente do SSO e das fontes de dados.
+O Dockerfile usa essa rota no healthcheck, na porta indicada por `PORT`.
+
+```powershell
+Invoke-RestMethod 'http://127.0.0.1:8080/saude'
+```
 
 ## Executar a demonstração completa
 
@@ -23,6 +108,7 @@ Downloads, pode iniciar a demonstração com estes comandos.
 npm.cmd ci
 $vracAmostras = Join-Path $env:USERPROFILE 'Downloads'
 $env:NEXT_TELEMETRY_DISABLED = '1'
+$env:VRAC_AUTH_MODE = 'demo'
 $env:VRAC_DATA_MODE = 'synthetic-file'
 $env:VRAC_SYNTHETIC_FACULTY_FILE = Join-Path $vracAmostras 'vrac-amostra-docentes-ce22d45.json'
 $env:VRAC_SYNTHETIC_HISTORY_FILE = Join-Path $vracAmostras 'vrac-amostra-historico-ce22d45.json'
@@ -34,13 +120,31 @@ npm.cmd run dev
 
 Abra o [Início do VRAC](http://127.0.0.1:3000/vrac). O relatório completo
 usa os filtros iniciais das análises, inclui o anexo de turmas e indica
-as fontes ausentes. O ZIP traz CSVs, PNGs de resumo e o contexto do recorte.
-Cada página de análise oferece exportações do próprio recorte.
+as análises indisponíveis. O ZIP traz CSVs, PNGs de resumo e o contexto do
+recorte. Use **Exportar** para abrir os formatos disponíveis. Cada análise
+exporta o próprio recorte e informa na tela a preparação ou falha do arquivo.
 
 Use **Aplicar filtros** para recalcular e ir direto aos resultados. Confira
 em **Filtros aplicados** o recorte que vale para a tabela e o download.
+A síntese mostra os indicadores com suas unidades e os avisos de cobertura.
+Os atalhos abaixo da síntese levam aos gráficos, tabelas e detalhes que
+estiverem disponíveis na análise.
+Nas tabelas paginadas, **Anterior** e **Próxima** mostram até 25 registros
+de cada vez e mantêm o recorte aplicado. Ao reaplicar os filtros, a
+consulta volta à primeira página. Os arquivos de exportação incluem
+o recorte completo.
 **Restaurar padrão** volta à seleção inicial da análise. Em Alunos, os
-campos menos usados ficam em **Mais filtros**.
+campos menos usados ficam em **Mais filtros**. A navegação mantém centro
+e departamento entre análises que usam o mesmo recorte. Em caso de seleção
+inválida, ajuste o campo no formulário e aplique de novo.
+
+No modo por arquivos fictícios, todas as análises guardam em memória
+até 16 recortes por análise em cada processo do Next.js. A tela, a
+paginação e as exportações reutilizam o cálculo dos mesmos filtros.
+O servidor verifica a versão do arquivo a cada consulta e descarta
+os resultados das análises que usam a fonte quando ela muda. Na Carga
+Horária, as turmas continuam disponíveis sob demanda e os anexos usam
+o recorte completo.
 
 Para gerar a amostra de Alunos a partir do arquivo fictício do Caio:
 
@@ -48,17 +152,31 @@ Para gerar a amostra de Alunos a partir do arquivo fictício do Caio:
 node scripts/extract-student-sample.mjs 'C:\caminho\dados-ficticios.sql' 'C:\caminho\vrac-amostra-alunos-ce22d45.json'
 ```
 
+Use um caminho novo para o JSON. A extração atribui um identificador
+fictício por matrícula e preserva as linhas de movimento da fonte.
+
+A Análise Geral inclui todos os semestres entre o primeiro e o último
+registrados no histórico. Semestres internos sem registros podem ser
+selecionados e aparecem como **Sem dados** para matriculados. A variação
+exige totais informados em semestres consecutivos.
+
 A análise de bolsas usa o semestre acadêmico (janeiro a junho ou julho
 a dezembro). No recorte completo de 2026.2, a base fictícia contém 36
 matrículas elegíveis, 12 com bolsa e 36 movimentos entre elas. Os movimentos
 filtrados por competência, setor e tipo alteram apenas o numerador. Na
-Análise Geral, Formados aguarda confirmação da equivalência de FO com a
-regra FR/TD. A projeção de cadastro usa apenas o identificador fictício e
-o ingresso.
+Análise Geral, **Formados** fica como **Sem dados** até a confirmação da
+fonte do cadastro e do tratamento de `FO`. A regra R06 do Streamlit usa
+`FR` e `TD` no cadastro filtrado e o menor período por matrícula.
+A projeção do cadastro no Next.js traz apenas o identificador fictício
+e o ingresso. Nos CSVs, a ausência fica em branco.
 
 **Pagantes × Bolsistas** lê o TSV agregado no mesmo formato do Streamlit,
-incluindo o formato por curso quando os totais conciliam. Para usar um
-extrato fictício adequado, informe seu caminho absoluto em
+incluindo o formato por curso quando cada medida concilia em todos os
+semestres do agregado ou do detalhe. O total de referência e as contagens
+dos grupos são medidas próprias. Um grupo pode superar o total, e o
+percentual correspondente pode superar 100%. Bases zero ou ausentes
+deixam o percentual em branco. Para usar um extrato fictício adequado,
+informe seu caminho absoluto em
 `VRAC_SYNTHETIC_PAYMENTS_FILE`. A base do Caio ainda carece desse extrato.
 
 ## Executar apenas Docentes com arquivo local
@@ -71,6 +189,7 @@ iguais entre registros. Guarde o arquivo fora do repositório.
 ```powershell
 npm.cmd ci
 $env:NEXT_TELEMETRY_DISABLED = '1'
+$env:VRAC_AUTH_MODE = 'demo'
 $env:VRAC_DATA_MODE = 'synthetic-file'
 $env:VRAC_SYNTHETIC_FACULTY_FILE = 'C:\caminho\vrac-amostra-docentes-ce22d45.json'
 npm.cmd run dev
@@ -126,7 +245,13 @@ CH Real na disciplina e vagas ocupadas. O indicador segue os limites do
 Streamlit e informa quando o rótulo do quadro carece de regra. A unidade
 e as faixas da amostra ainda precisam de conferência institucional. Em
 ADM, no semestre 2026.2, são 6 vínculos ativos e 2.036 Horas Reais na
-fonte. A tela exporta CSV de docentes e CSV de turmas para o mesmo recorte.
+fonte. A população usa a lotação do cadastro atual. A cobertura distingue
+vínculos sem linha no semestre, com horas nulas e com horas parciais. Turmas
+do Planejamento aparecem também para vínculos sem linha de carga. Em
+**Exportar**, estão disponíveis CSVs de docentes, cobertura e turmas.
+Em **Turmas por docente**, a quantidade aparece no resumo de cada vínculo.
+Abra o vínculo para carregar as disciplinas daquele semestre. As exportações
+incluem as turmas de todo o recorte.
 
 ## Banco fictício local
 
@@ -160,6 +285,7 @@ Com Node.js 22 ou superior, execute no PowerShell a partir da pasta `web`.
 ```powershell
 npm.cmd ci
 $env:NEXT_TELEMETRY_DISABLED = '1'
+$env:VRAC_AUTH_MODE = 'demo'
 $env:VRAC_DATA_MODE = 'synthetic'
 $env:VRAC_SQL_PORT = '1433'
 $vracCredential = Get-Credential -UserName 'vrac_docentes_leitura' -Message 'Banco fictício VRAC'
@@ -175,9 +301,14 @@ try {
 
 Abra [Panorama docente](http://127.0.0.1:3000/vrac/docentes). O banco fica em
 `localhost`, e, se a porta padrão estiver ocupada, ajuste `VRAC_SQL_PORT` ao
-mapeamento local do banco fictício. O botão **Baixar CSV** segue o recorte
+mapeamento local do banco fictício. O arquivo **Dados (CSV)** segue o recorte
 aplicado. No lote inicial do Caio, há 22 vínculos ativos e 24 em todas as
 situações. Um erro de conexão aparece na tela.
+
+No modo SQL Server fictício, Panorama e Comparação consultam a
+projeção da view a cada pedido. O servidor reaproveita o cálculo
+quando o conteúdo da projeção permanece igual. Se os dados mudam,
+os recortes dessa projeção são recalculados conforme consultados.
 
 ## Verificar o código
 
@@ -237,8 +368,14 @@ npm.cmd run verify:local
 ```
 
 O comando usa portas locais temporárias. Aceita, como argumento opcional,
-um caminho novo para salvar o PDF de conferência. O portal institucional
-depende de confirmação de rotas, rede, sessão, autorização por área e
-departamento, desempenho, operação e reversão com Caio e DSI. A implantação
-com dados institucionais depende também da aprovação do Gustavo,
-liberação das views e aceite de Matheus e Talita.
+um caminho novo para salvar o PDF de conferência. `npm run dev` e
+`npm run build` compilam a entrada do worker do PDF consolidado em
+`.pdf-worker/` antes de executar o Next.js. Na build padrão, o Turbopack
+inclui o worker nos arquivos do servidor em `.next/`. Reinicie o servidor
+de desenvolvimento após editar o renderizador do PDF para recompilar o
+worker.
+
+O portal institucional depende de confirmação de rotas, rede, sessão,
+autorização por área e departamento, desempenho, operação e reversão com
+Caio e DSI. A implantação com dados institucionais depende também da
+aprovação do Gustavo, liberação das views e aceite de Matheus e Talita.

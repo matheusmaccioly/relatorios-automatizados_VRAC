@@ -6,13 +6,14 @@
     "node": ">=22"
   },
   "scripts": {
-    "predev": "node scripts/copy-branding.mjs",
+    "predev": "node scripts/copy-branding.mjs && npm run build:pdf-worker",
     "dev": "next dev --hostname 127.0.0.1",
-    "prebuild": "node scripts/copy-branding.mjs",
+    "prebuild": "node scripts/copy-branding.mjs && npm run build:pdf-worker",
     "build": "next build",
+    "build:pdf-worker": "tsc -p tsconfig.pdf-worker.json",
     "start": "next start --hostname 127.0.0.1",
     "check": "next typegen && tsc --noEmit",
-    "test": "node --import tsx --test lib/faculty.test.ts lib/student.test.ts",
+    "test": "node --import tsx --test \"lib/*.test.ts\" scripts/extract-student-sample.test.mjs",
     "verify:local": "node scripts/verify-local.mjs"
   },
   "dependencies": {
@@ -20,6 +21,7 @@
     "fflate": "0.8.3",
     "mssql": "12.8.3",
     "next": "16.4.6",
+    "openid-client": "6.9.1",
     "pdfkit": "0.21.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",

@@ -2,7 +2,7 @@ import type { AnalysisReport, Cell } from "./student-analyses";
 import { chartSeries } from "./branding";
 
 export const scholarshipIndicators = [
-  ["Movimentos de bolsa", "Total de bolsas", "Registros de bolsa no recorte."],
+  ["Movimentos de bolsa", "Movimentos de bolsa", "Registros de bolsa no recorte."],
   ["Matrículas com bolsa", "Matrículas com bolsa", "Matrículas distintas com movimento de bolsa."],
   ["Total de matrículas", "Total de matrículas", "Matrículas distintas que atendem aos filtros acadêmicos."],
   ["% de matrículas com bolsa", "% de matrículas com bolsa", "Percentual de matrículas do recorte com movimento de bolsa."],

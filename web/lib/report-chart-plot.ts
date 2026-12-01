@@ -6,10 +6,11 @@ type Align = "left" | "center" | "right";
 type TextStyle = { align?: Align; bold?: boolean; color?: string };
 type Box = { x: number; y: number; width: number; height: number };
 type ChartRows = ReportChart["rows"];
+type LinePattern = readonly [dash: number, gap: number];
 
 export interface ChartPainter {
   rect(x: number, y: number, width: number, height: number, fill: string, radius?: number): void;
-  line(x: number, y: number, x2: number, y2: number, stroke: string, width: number): void;
+  line(x: number, y: number, x2: number, y2: number, stroke: string, width: number, pattern?: LinePattern): void;
   dot(x: number, y: number, radius: number, fill: string): void;
   text(value: string, x: number, y: number, width: number, size: number, style?: TextStyle): void;
   measure(value: string, size: number, bold?: boolean): number;
@@ -25,6 +26,7 @@ const hasLegend = (chart: ReportChart) => chart.legend ?? chart.labels.length > 
 const legendHeight = (chart: ReportChart, width: number) =>
   hasLegend(chart) ? 17 * Math.ceil(chart.labels.length / legendColumns(width)) : 0;
 const months = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+const linePatterns: readonly (LinePattern | undefined)[] = [undefined, [6, 3], [2, 3], [8, 2], [3, 4], [1, 2]];
 
 export function chartPlotHeight(chart: ReportChart, rows: number, width: number) {
   return legendHeight(chart, width) + (isHorizontalChart(chart) ? 57 + chartRowHeight(chart) * rows : 142 + verticalFooter(chart));
@@ -50,6 +52,7 @@ export function drawChartPlot(painter: ChartPainter, chart: ReportChart, rows: C
   }
   const colors = chart.colors ?? chartSeries;
   const palette = (index: number) => colors[index % colors.length];
+  const seriesPattern = (index: number) => linePatterns[index % linePatterns.length];
   const quantity = (value: number) => chartText(value) + (chart.unit === "%" ? "%" : "");
   const gridLine = (x: number, y: number, x2: number, y2: number) => painter.line(x, y, x2, y2, reportColor.line, 0.6);
   const segmentInk = (fill: string) => fill === reportColor.yellow || fill === reportColor.gold || fill === reportColor.turquoise
@@ -61,8 +64,8 @@ export function drawChartPlot(painter: ChartPainter, chart: ReportChart, rows: C
     const y = box.y + 2 + 17 * Math.floor(index / columns);
     const fill = palette(index);
     if (chart.kind === "line") {
-      painter.line(x, y + 4, x + 13, y + 4, fill, 1.5);
-      painter.dot(x + 6.5, y + 4, 2, fill);
+      painter.line(x, y + 4, x + 15, y + 4, fill, 1.5, seriesPattern(index));
+      if (!seriesPattern(index)) painter.dot(x + 7.5, y + 4, 2, fill);
     } else {
       painter.rect(x + 2, y, 9, 9, fill, 1);
     }
@@ -167,7 +170,7 @@ export function drawChartPlot(painter: ChartPainter, chart: ReportChart, rows: C
       if (chart.kind === "line") {
         const previous = rows[index - 1]?.values[series];
         const y = pointY(value);
-        if (typeof previous === "number") painter.line(center - slot, pointY(previous), center, y, fill, 2);
+        if (typeof previous === "number") painter.line(center - slot, pointY(previous), center, y, fill, 2, seriesPattern(series));
         painter.dot(center, y, 2.6, fill);
         if (slot >= 25 && annotated.every((prior) => Math.abs(prior - y) > 12)) {
           painter.text(chartText(value), center - slot / 2, y - 14, slot, 8, { align: "center", bold: true });

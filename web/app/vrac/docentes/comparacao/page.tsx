@@ -1,28 +1,27 @@
-import { FacultyInputError } from "../../../../lib/faculty";
+import type { FilterInput } from "../../../../lib/faculty";
+import { paginateDetail } from "../../../../lib/detail-pagination";
 import { getFacultyComparison } from "../../../../lib/faculty-server";
 import { facultyComparisonReport } from "../../../../lib/report-data";
 import { FacultyReportLinks } from "../report-links";
 import { DepartmentFilters } from "../department-filters";
-import { FilterForm } from "../../filter-form";
-import { AppliedFilters } from "../../applied-filters";
+import { DetailPagination } from "../../detail-pagination";
+import { FilterForm, FilterSelect } from "../../filter-form";
+import { FilterCorrection, loadFilterPage, submittedValue } from "../../filter-page";
 import { ReportChartPanels } from "../../report-chart-panel";
+import { ResultHeader, ResultMetrics, ResultNav, ResultNotice, ResultSection } from "../../result-reading";
 
 export const dynamic = "force-dynamic";
 const pagePath = "/vrac/docentes/comparacao";
 const percent = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 2 });
+const integer = new Intl.NumberFormat("pt-BR");
 
 export default async function FacultyComparisonPage({
   searchParams,
 }: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
+  searchParams: Promise<FilterInput>;
 }) {
-  let result: Awaited<ReturnType<typeof getFacultyComparison>> | undefined;
-  let errorMessage = "";
-  try {
-    result = await getFacultyComparison(await searchParams);
-  } catch (error) {
-    errorMessage = error instanceof FacultyInputError ? error.message : "A fonte fictícia está indisponível.";
-  }
+  const raw = await searchParams;
+  const { data: result, error } = await loadFilterPage(getFacultyComparison, raw);
   return (
     <main id="conteudo" className="container dashboard" tabIndex={-1}>
       <div className="data-notice"><p><strong>Dados fictícios.</strong> Ambiente de demonstração.</p></div>
@@ -30,86 +29,133 @@ export default async function FacultyComparisonPage({
         <h1>Comparação entre grupos de quadro</h1>
         <p>Compare os vínculos docentes de dois grupos no mesmo recorte.</p>
       </header>
-      {result ? <Comparison result={result} /> :
+      {result ? <Comparison result={result} raw={raw} error={error} /> :
         <section id="resultados" className="panel message-panel" tabIndex={-1}>
-          <h2>Consulta indisponível</h2><p>{errorMessage}</p>
-          <a href={pagePath}>Voltar aos filtros iniciais</a>
+          <h2>Consulta indisponível</h2><p>A fonte fictícia está indisponível.</p>
+          <a href="">Tentar novamente</a>
         </section>}
     </main>
   );
 }
 
-function Comparison({ result }: { result: Awaited<ReturnType<typeof getFacultyComparison>> }) {
-  const { options, filters, groups, categories, table, total, direction, qpAvailable } = result;
-  const count = (n: number | null) => n === null ? "—" : percent.format(n / 100);
+function Comparison({ result, raw, error }: {
+  result: Awaited<ReturnType<typeof getFacultyComparison>>; raw: FilterInput; error?: string;
+}) {
+  const { options, filters, groups, categories, selectionMessage } = result;
+  const submitted = error ? raw : undefined;
+  function selected(field: keyof typeof groups) {
+    const entered = submitted?.[field];
+    if (entered === undefined) return submitted?.grupos === "1" ? [] : groups[field];
+    return Array.isArray(entered) ? entered : [entered];
+  }
   return (
     <div className="dashboard-grid">
       <section id="filtros" className="panel filters" tabIndex={-1}>
         <h2>Filtros</h2>
-        <FilterForm action={pagePath}>
+        <FilterForm action={pagePath} error={error}>
           <input type="hidden" name="grupos" value="1" />
-          <DepartmentFilters center={filters.centro} department={filters.departamento} options={options} />
-          <label>Situação<Select name="situacao" current={filters.situacao} values={options.situacoes} /></label>
+          <DepartmentFilters center={submittedValue(submitted, "centro", filters.centro)}
+            department={submittedValue(submitted, "departamento", filters.departamento)} options={options} />
+          <FilterSelect label="Situação" name="situacao" selected={submittedValue(submitted, "situacao", filters.situacao)}
+            options={options.situacoes} all="Todas" />
           <p>Sem seleção, entram todos os quadros ou categorias disponíveis.</p>
           {(["A", "B"] as const).map((group) => (
             <fieldset className="comparison-group" key={group}>
               <legend>Grupo {group}</legend>
-              <label>Quadro<select multiple name={`quadro${group}`} defaultValue={groups[`quadro${group}`]}>
-                {options.quadros.map((value) => <option key={value}>{value}</option>)}
-              </select></label>
-              <label>Categoria funcional<select multiple name={`categoria${group}`} defaultValue={groups[`categoria${group}`]}>
-                {categories.map((value) => <option key={value}>{value}</option>)}
-              </select></label>
+              <ComparisonOptions label="Quadro" name={`quadro${group}`}
+                options={options.quadros} selected={selected(`quadro${group}`)} />
+              <ComparisonOptions label="Categoria funcional" name={`categoria${group}`}
+                options={categories} selected={selected(`categoria${group}`)} />
             </fieldset>
           ))}
         </FilterForm>
       </section>
-      <section id="resultados" className="results" aria-label="Resultados do recorte" tabIndex={-1}>
-        <div className="results-heading">
-          <h2>Resultados do recorte</h2>
+      {error ? <FilterCorrection /> : selectionMessage ? (
+        <section id="resultados" className="panel message-panel" aria-labelledby="comparison-prompt" tabIndex={-1}>
+          <h2 id="comparison-prompt">Escolha os grupos da comparação</h2>
+          <p>{selectionMessage}</p>
           <a className="back-to-filters" href="#filtros">Editar filtros</a>
-          <FacultyReportLinks id="comparacao" csvHref={`/vrac/api/docentes/comparacao?${result.query}`} />
-        </div>
-        <AppliedFilters filters={[
-          ["Centro", filters.centro], ["Departamento", filters.departamento], ["Situação", filters.situacao],
+        </section>
+      ) : <ComparisonResults result={result} raw={raw} />}
+    </div>
+  );
+}
+
+function ComparisonResults({ result, raw }: { result: Awaited<ReturnType<typeof getFacultyComparison>>; raw: FilterInput }) {
+  const { filters, groups, table, total, direction } = result;
+  const page = paginateDetail(table, "comparacao", raw);
+  const participation = total?.percent ?? null;
+  const participationDetail = participation !== null ? direction ?? undefined
+    : direction ? "Base igual a zero" : "Um grupo precisa estar contido no outro";
+  return (
+    <section id="resultados" className="results" aria-labelledby="comparison-results-title" tabIndex={-1}>
+      <ResultHeader id="comparison-results-title" title="Vínculos dos grupos"
+        actions={<FacultyReportLinks id="comparacao" csvHref={`/vrac/api/docentes/comparacao?${result.query}`} />}
+        filters={[
+          ["Centro", filters.centro || "Todos"], ["Departamento", filters.departamento || "Todos"],
+          ["Situação", filters.situacao || "Todas"],
           ["Quadros do grupo A", groups.quadroA.join(", ") || "Todos"],
           ["Categorias do grupo A", groups.categoriaA.join(", ") || "Todas"],
           ["Quadros do grupo B", groups.quadroB.join(", ") || "Todos"],
           ["Categorias do grupo B", groups.categoriaB.join(", ") || "Todas"],
         ]} />
-        {!qpAvailable && <p>O quadro PROF PRINCIPAL usado no grupo QP está ausente desta amostra. Selecione os quadros para comparar os grupos.</p>}
-        <ReportChartPanels report={facultyComparisonReport(result)}
-          query={process.env.VRAC_DATA_MODE === "synthetic-file" ? result.query : undefined} categoryLabel="Departamento" />
-        <section className="panel table-panel" aria-label="Vínculos por departamento">
-          {total ? (
-            <>
+      {total ? (
+        <>
+          <ResultMetrics items={[
+            { label: "Grupo A", value: integer.format(total.a), detail: "Vínculos distintos" },
+            { label: "Grupo B", value: integer.format(total.b), detail: "Vínculos distintos" },
+            { label: "Em ambos", value: integer.format(total.ambos), detail: "Vínculos distintos" },
+            { label: "Participação", value: participation === null ? "Indisponível" : percent.format(participation / 100),
+              detail: participationDetail },
+          ]} />
+          <ResultNav items={[["graficos", "Gráficos"], [page.anchor, "Tabela por departamento"]]} />
+          <ResultSection id="graficos" label="Gráficos da comparação">
+            <ReportChartPanels report={facultyComparisonReport(result)}
+              query={process.env.VRAC_DATA_MODE === "synthetic-file" ? result.query : undefined} categoryLabel="Departamento" />
+          </ResultSection>
+          <ResultSection id={page.anchor} label="Tabela por departamento">
+            <div className="panel table-panel">
               <div className="table-heading">
-                <h3>Vínculos por departamento</h3>
-                <p>Grupo A: {total.a} · Grupo B: {total.b} · Em ambos: {total.ambos}</p>
-                <p>{direction ? `Participação (${direction}): ${count(total.percent)}` :
-                  "A participação se aplica quando um grupo está contido no outro."}</p>
+                <h3 id="comparison-table-title">Vínculos por departamento</h3>
+                {direction && table.some(({ percent }) => percent === null) && (
+                  <p>O traço indica departamentos em que a participação não se aplica ou a base é zero.</p>
+                )}
               </div>
-              <div className="table-wrap" role="region" aria-label="Tabela da comparação" tabIndex={0}>
+              <div className="table-wrap" role="region" aria-labelledby="comparison-table-title" tabIndex={0}>
                 <table>
                   <thead><tr>{["Departamento", "Grupo A", "Grupo B", "Em ambos", direction ?? "Participação"].map(
-                    (label) => <th key={label} scope="col">{label}</th>,
+                    (label, index) => <th key={label} scope="col" className={index ? "numeric" : undefined}>{label}</th>,
                   )}</tr></thead>
-                  <tbody>{table.map((row) => (
-                    <tr key={row.departamento}><th scope="row">{row.departamento}</th>
-                      <td>{row.a}</td><td>{row.b}</td><td>{row.ambos}</td><td>{count(row.percent)}</td></tr>
+                  <tbody>{page.rows.map((row) => (
+                    <tr key={row.departamento}>
+                      <th scope="row">{row.departamento}</th>
+                      <td className="numeric">{integer.format(row.a)}</td>
+                      <td className="numeric">{integer.format(row.b)}</td>
+                      <td className="numeric">{integer.format(row.ambos)}</td>
+                      <td className="numeric">{row.percent === null ? "—" : percent.format(row.percent / 100)}</td>
+                    </tr>
                   ))}</tbody>
                 </table>
               </div>
-            </>
-          ) : <p className="no-results">Nenhum vínculo encontrado para este recorte.</p>}
-        </section>
-      </section>
-    </div>
+              <DetailPagination page={page} path={pagePath} query={result.query} raw={raw} label="Tabela por departamento" />
+            </div>
+          </ResultSection>
+        </>
+      ) : <ResultNotice>Nenhum vínculo encontrado no recorte.</ResultNotice>}
+    </section>
   );
 }
 
-function Select({ name, current, values }: { name: string; current: string; values: string[] }) {
-  return <select name={name} defaultValue={current}>
-    <option value="">Todos</option>{values.map((value) => <option key={value}>{value}</option>)}
-  </select>;
+function ComparisonOptions({ label, name, options, selected }: {
+  label: string; name: string; options: string[]; selected: string[];
+}) {
+  return (
+    <fieldset className="comparison-options">
+      <legend>{label}</legend>
+      {options.map((value) => (
+        <label key={value}><input type="checkbox" name={name} value={value} defaultChecked={selected.includes(value)} />{value}</label>
+      ))}
+      {options.length === 0 && <p>Sem opções na amostra.</p>}
+    </fieldset>
+  );
 }
