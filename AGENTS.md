@@ -7,8 +7,7 @@ FORA DO ESCOPO
 Não implementar análises financeiras, relatório institucional completo, decisões sobre contratação, integração CAPES, produção acadêmica ou exploração livre de dados. Não transformar a PoC em uma plataforma genérica.
 
 ARQUITETURA
-A aplicação ativa usa Next.js em `web/`. Mantenha a autorização, o recorte dos dados e a geração das exportações no servidor. Para integração institucional, use somente as views aprovadas na LIUXIAO com uma conta de leitura. Preserve o modo fictício para desenvolvimento e testes.
-A implementação anterior em Streamlit está na branch `codex/streamlit-legado`.
+Adotar monólito modular em Python. Preferir Streamlit, pandas e Matplotlib. Usar SQLAlchemy/pyodbc se SQL Server for confirmado. Consultas SQL devem estar em arquivos revisados e parâmetros devem ser vinculados, não concatenados. Não introduzir FastAPI, frontend separado, filas, Redis, Kubernetes ou serviços pagos sem necessidade demonstrada e decisão explícita.
 
 BRANDING INSTITUCIONAL
 Todo elemento visual do sistema deve seguir o branding da PUC-Rio, incluindo interface, cores, tipografia, marcas, ícones, gráficos, tabelas, estados de tela e futuras exportações. Antes de alterar apresentação visual, leia assets/branding/README.md e os materiais oficiais fornecidos em assets/branding/guidelines/.

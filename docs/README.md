@@ -1,13 +1,5 @@
 # Documentação do projeto
 
-## Aplicação Next.js
-
-- [Guia do Next.js](../web/README.md) para executar com dados fictícios, configurar SSO e testar o container.
-- [Estado da entrega](STATUS.md) com as verificações da versão atual.
-- [Integração com a DSI](operations/DSI_REQUESTS.md#preparação-da-entrega-à-dsi--01122026).
-
-Os roteiros operacionais do Streamlit são referências históricas. Para executá-los, use a branch `codex/streamlit-legado`.
-
 ## Contexto e desenvolvimento
 
 - [Contexto](PROJECT_CONTEXT.md): objetivo, escopo e evidências disponíveis.
