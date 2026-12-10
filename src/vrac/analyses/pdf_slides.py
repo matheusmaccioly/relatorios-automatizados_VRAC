@@ -61,7 +61,7 @@ def render_slides(
         origin = "INSTITUCIONAL PSEUDONIMIZADA"
         if sources & PAYMENTS_SOURCES:
             origin = "INSTITUCIONAL AGREGADA" if sources <= PAYMENTS_SOURCES else "INSTITUCIONAL"
-        footer = f"{origin} · Acesso restrito · Validação pendente"
+        footer = f"{origin} · Acesso restrito"
 
     def color(key: str):
         return HexColor(palette[key])

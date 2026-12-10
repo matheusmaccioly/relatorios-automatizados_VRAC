@@ -16,7 +16,7 @@ DISCIPLINE_COLUMNS = (
     "Vagas ocupadas",
 )
 TEACHER_COLUMNS = (
-    "Nome fictício",
+    "Nome de exibição",
     "Categoria Funcional",
     "Indicador de CH",
     "Horas Reais",
@@ -65,7 +65,7 @@ class WorkloadDetail:
 def workload_details(
     workload: ResultTable, allocations: ResultTable | None
 ) -> list[WorkloadDetail]:
-    """Reúne as turmas pelo vínculo. O nome fictício serve apenas para apresentação."""
+    """Reúne as turmas pelo vínculo. O nome de exibição serve apenas para apresentação."""
     by_teacher: dict[Scalar, list[DisciplineDetail]] = defaultdict(list)
     if allocations is not None:
         fields = (

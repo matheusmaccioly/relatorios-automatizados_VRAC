@@ -34,7 +34,7 @@ def test_centers_limit_departments_and_unknown_origin_stays_explicit() -> None:
         "SINT-VAZIO",
         "DEMO — Departamento exemplo",
     )
-    assert "fictícios" in hierarchy.note
+    assert "Centros de exemplo" in hierarchy.note
     unknown = hierarchy_for_departments(("SYN-A", "SYN-B"), source="PostgreSQL sintético")
     assert unknown.centers == (UNKNOWN_CENTER,)
     assert unknown.departments_for(UNKNOWN_CENTER) == ("SYN-A", "SYN-B")

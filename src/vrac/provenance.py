@@ -13,7 +13,7 @@ def is_institutional(source: str) -> bool:
 
 def nature(source: str) -> str:
     if source in PAYMENTS_SOURCES:
-        return "DADOS INSTITUCIONAIS AGREGADOS · acesso restrito · validação pendente"
+        return "DADOS INSTITUCIONAIS AGREGADOS · acesso restrito"
     if is_institutional(source):
-        return "DADOS INSTITUCIONAIS PSEUDONIMIZADOS · acesso restrito · validação pendente"
+        return "DADOS INSTITUCIONAIS PSEUDONIMIZADOS · acesso restrito"
     return "DEMONSTRAÇÃO — DADOS SINTÉTICOS, sem validade institucional"

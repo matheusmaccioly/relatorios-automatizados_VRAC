@@ -81,7 +81,7 @@ ROW_HEIGHT = 38
 # Nas listas por docente, o que se quer ler vem logo depois do nome.
 FIRST_COLUMNS = (
     "Nome",
-    "Nome fictício",
+    "Nome de exibição",
     "Indicador de CH",
     "Horas Reais (Semestre Atual)",
     "CH Contratada",

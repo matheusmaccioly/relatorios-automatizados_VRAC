@@ -42,9 +42,9 @@ def test_demo_is_identified_and_loads_only_on_explicit_action() -> None:
 def test_missing_value_is_labeled_and_distinct_from_zero() -> None:
     app = AppTest.from_file(str(APP), default_timeout=15).run()
     app.button(key="demo_show").click().run()
-    hours = app.dataframe[0].value["Horas Reais fictícias (h/semana)"].tolist()
+    hours = app.dataframe[0].value["Horas Reais (h/semana)"].tolist()
     assert sorted(hours) == ["0", "4", "4", "ausente"]
-    students = app.dataframe[1].value["Matrículas fictícias"].tolist()
+    students = app.dataframe[1].value["Matrículas"].tolist()
     assert "0" in students
     assert "None" not in students and "nan" not in students
 
@@ -121,7 +121,7 @@ def test_postgres_empty_selection_and_one_empty_table_are_handled(
     app.button(key="demo_show").click().run()
     assert not app.exception and len(app.dataframe) == 1
     assert app.table[0].value.iloc[0]["Origem"] == "PostgreSQL sintético"
-    assert "Horas Reais fictícias" in app.dataframe[0].value.columns
+    assert "Horas Reais" in app.dataframe[0].value.columns
     assert any("Sem registros sintéticos para esta tabela" in item.value for item in app.info)
     empty = SyntheticDataset((), (), source="PostgreSQL sintético")
     monkeypatch.setattr("vrac.ui.load_selected_demo", lambda *a, **k: empty)

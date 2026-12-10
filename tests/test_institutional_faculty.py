@@ -147,15 +147,25 @@ def test_csv_zip_and_pdf_identify_institutional_source(parts):
     encoded = table_csv(result, result.tables[0], now).decode("utf-8-sig")
     assert "INSTITUCIONAIS PSEUDONIMIZADOS" in encoded
     assert "DADOS SINTÉTICOS" not in encoded
+    assert "validação pendente" not in encoded
+    workload = next(table for table in result.tables if table.key == "workload")
+    assert workload.columns[:2] == ("Vínculo pseudonimizado", "Nome de exibição")
     overview = compute_overview(data.faculty, OverviewFilters())
-    assert "Vínculo pseudonimizado" in detail_csv(overview, now).decode("utf-8-sig")
+    detail = detail_csv(overview, now).decode("utf-8-sig")
+    assert "Departamento;Vínculo pseudonimizado;Nome de exibição" in detail
+    assert "fictíci" not in detail.casefold()
     package = report_zip([result], now)
     with ZipFile(io.BytesIO(package)) as archive:
-        assert json.loads(archive.read("manifesto.json"))["synthetic"] is False
+        manifest = archive.read("manifesto.json").decode("utf-8")
+        assert json.loads(manifest)["synthetic"] is False
+        assert "fictíci" not in manifest.casefold()
     pdf = report_pdf(package, load_branding(), selected=("R04",))
     text = "\n".join(p.extract_text() for p in PdfReader(io.BytesIO(pdf)).pages)
     assert "INSTITUCIONAL PSEUDONIMIZADA" in text
     assert "DADOS SINTÉTICOS" not in text
+    assert "Nome de exibição" in text
+    assert "fictíci" not in text.casefold()
+    assert "validação pendente" not in text.casefold()
     for chart in result.charts:
         figure = academic_chart(result, chart, load_branding())
         try:
@@ -278,7 +288,8 @@ def test_institutional_screen_calculates_without_synthetic_labels(monkeypatch, p
     captions = "\n".join(x.value for x in app.caption)
     assert "Dados fictícios" not in captions
     assert "DADOS SINTÉTICOS" not in captions
-    assert any("PSEUDONIMIZADOS" in x.value for x in app.warning)
+    assert "validação pendente" not in captions.casefold()
+    assert not any("PSEUDONIMIZADOS" in x.value for x in app.warning)
     # Sem seletor de origem: na hospedagem, a fonte é sempre a pseudonimizada.
     assert not any(box.label == "Origem dos dados" for box in app.selectbox)
     captured = {}
@@ -312,6 +323,14 @@ def test_institutional_screen_calculates_without_synthetic_labels(monkeypatch, p
     app.button(key="student_payments_run").click().run()
     assert not app.exception and not app.error
     assert app.session_state["student_payments_result"][0].source == SUPABASE_PAYMENTS_SOURCE
+    app.button(key="home_open_R04").click().run()
+    app.button(key="suite_run").click().run()
+    assert not app.exception and not app.error
+    workload_html = next(
+        item.proto.body for item in app.get("html") if 'class="vrac-workload"' in item.proto.body
+    )
+    assert "Nome de exibição" in workload_html
+    assert "fictíci" not in workload_html.casefold()
 
 
 def test_source_switch_clears_results_files_and_feedback(monkeypatch, parts):

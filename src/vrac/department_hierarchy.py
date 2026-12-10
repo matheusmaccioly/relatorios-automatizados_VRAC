@@ -101,7 +101,7 @@ def hierarchy_for_departments(
         ),
         source,
         (
-            "Centros fictícios, usados somente para demonstrar a hierarquia Centro > Departamento."
+            "Centros de exemplo para demonstrar a hierarquia Centro > Departamento."
             if synthetic_centers
             else "A origem sintética não fornece a relação Centro > Departamento. "
             "O mapeamento de centros está pendente; departamentos permanecem identificados."

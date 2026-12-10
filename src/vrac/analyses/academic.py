@@ -269,7 +269,7 @@ def _result(
             replace(
                 t,
                 columns=tuple(
-                    "Vínculo pseudonimizado" if c == "Matrícula fictícia" else c for c in t.columns
+                    "Vínculo pseudonimizado" if c == "Matrícula funcional" else c for c in t.columns
                 ),
             )
             for t in tables
@@ -618,7 +618,7 @@ def calculate_history(source: AcademicSource, filters: AnalysisFilters) -> Calcu
                 "Período",
                 "Referência",
                 "Departamento histórico",
-                "Matrícula fictícia",
+                "Matrícula funcional",
                 "Quadro",
                 "Categoria",
                 "Lote",
@@ -670,8 +670,8 @@ def calculate_history(source: AcademicSource, filters: AnalysisFilters) -> Calcu
 
 
 WORKLOAD_COLUMNS = (
-    "Matrícula fictícia",
-    "Nome fictício",
+    "Matrícula funcional",
+    "Nome de exibição",
     "Departamento",
     "Quadro de Professores",
     "Categoria Funcional",
@@ -681,7 +681,7 @@ WORKLOAD_COLUMNS = (
     "Cobertura",
 )
 ALLOCATION_COLUMNS = (
-    "Matrícula fictícia",
+    "Matrícula funcional",
     "Departamento do professor",
     "Depto",
     "Nível",
@@ -1107,7 +1107,7 @@ def calculate_functions(source: AcademicSource, filters: AnalysisFilters) -> Cal
             (
                 "Departamento",
                 "Depto. Distribuição",
-                "Matrícula fictícia",
+                "Matrícula funcional",
                 "Quadro de Professores",
                 "Mês",
                 "Ano",
@@ -1135,7 +1135,12 @@ def calculate_functions(source: AcademicSource, filters: AnalysisFilters) -> Cal
         ResultTable(
             "function_comparison",
             "Gratificações e dupla função por professor",
-            ("Matrícula fictícia", "Nome fictício", "Dupla Função", "Registros de gratificação"),
+            (
+                "Matrícula funcional",
+                "Nome de exibição",
+                "Dupla Função",
+                "Registros de gratificação",
+            ),
             tuple(
                 (
                     r.registration,
@@ -1251,7 +1256,7 @@ def calculate_functions(source: AcademicSource, filters: AnalysisFilters) -> Cal
             ResultTable(
                 "appointments",
                 "Vigências com comprovação sintética",
-                ("Matrícula fictícia", "Papel", "Início", "Fim", "Evidência"),
+                ("Matrícula funcional", "Papel", "Início", "Fim", "Evidência"),
                 tuple(
                     (
                         r.registration,
@@ -1267,7 +1272,7 @@ def calculate_functions(source: AcademicSource, filters: AnalysisFilters) -> Cal
             ResultTable(
                 "simultaneous",
                 "Sobreposição de papéis distintos",
-                ("Matrícula fictícia", "Papel A", "Papel B", "Início comum", "Fim comum"),
+                ("Matrícula funcional", "Papel A", "Papel B", "Início comum", "Fim comum"),
                 tuple(simultaneous),
                 "pares de papéis; não contratações",
             ),

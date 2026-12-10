@@ -76,7 +76,7 @@ from vrac.navigation import (
     codes_for,
 )
 from vrac.organisation_ui import OrganisationScope, organisation_filters
-from vrac.provenance import INSTITUTIONAL_SOURCE, nature
+from vrac.provenance import nature
 from vrac.settings import ConfigurationError, DataMode, DemoSource, Settings, load_settings
 from vrac.student_payments_ui import clear as clear_payments
 from vrac.student_scholarships_ui import clear as clear_scholarships
@@ -109,22 +109,22 @@ FACULTY_COLUMNS = {
     "department": "Departamento do vínculo",
     "period": "Período",
     "reference_month": "Mês de referência",
-    "teacher_id": "Docente fictício",
-    "contract_id": "Vínculo fictício",
-    "employment_type": "Tipo de vínculo fictício",
-    "real_hours": "Horas Reais fictícias (h/semana)",
+    "teacher_id": "Docente",
+    "contract_id": "Vínculo",
+    "employment_type": "Tipo de vínculo",
+    "real_hours": "Horas Reais (h/semana)",
 }
 ALLOCATION_COLUMNS = {
     "department": "Departamento do vínculo",
     "teaching_department": "Departamento da disciplina",
     "period": "Período",
-    "teacher_id": "Docente fictício",
-    "class_id": "Turma fictícia",
-    "curriculum_id": "Currículo fictício",
-    "sharing_id": "Compartilhamento fictício",
-    "allocated_hours": "Horas alocadas fictícias (h/semana)",
-    "students": "Matrículas fictícias",
-    "classification": "Classificação fictícia",
+    "teacher_id": "Docente",
+    "class_id": "Turma",
+    "curriculum_id": "Currículo",
+    "sharing_id": "Compartilhamento",
+    "allocated_hours": "Horas alocadas (h/semana)",
+    "students": "Matrículas",
+    "classification": "Classificação",
 }
 
 
@@ -186,7 +186,7 @@ def _clear_all_results() -> None:
 def main() -> None:
     warm_up()
     branding = load_branding()
-    st.set_page_config(page_title="VRAC | Demonstração", layout="wide")
+    st.set_page_config(page_title="VRAC | Análises acadêmicas", layout="wide")
     st.html(branding.styles)
     notice = st.container(key="vrac-aviso")
     _header(branding)
@@ -489,19 +489,17 @@ def _authorized_content(settings: Settings, branding: Branding, notice) -> None:
         st.error(access.reason)
         st.stop()
 
+    institutional = settings.data_mode == DataMode.PSEUDONYMIZED
+    if not institutional:
+        notice.warning(nature(""))
     try:
         options = load_demo_options(settings)
     except DemoDataError as error:
         _clear_all_results()
-        notice.warning(
-            nature(INSTITUTIONAL_SOURCE if settings.data_mode == DataMode.PSEUDONYMIZED else "")
-        )
         st.error(str(error))
         st.stop()
-    notice.warning(nature(options.source))
     scholarship_csv = configured_csv(settings)
     payments_tsv = configured_extract(settings, "VRAC_PAGANTES_BOLSISTAS_TSV")
-    institutional = settings.data_mode == DataMode.PSEUDONYMIZED
     if not institutional:
         clear_scholarships()
         clear_payments()
@@ -545,12 +543,10 @@ def _records(settings: Settings, options) -> None:
             [2, 2, 1.4], vertical_alignment="bottom"
         )
         with department_column:
-            department = st.selectbox(
-                "Departamento fictício", options.departments, key="demo_department"
-            )
+            department = st.selectbox("Departamento", options.departments, key="demo_department")
         with period_column:
             period = st.selectbox(
-                "Período fictício",
+                "Período",
                 options.periods,
                 index=options.periods.index(options.default_period),
                 key="demo_period",
@@ -577,7 +573,7 @@ def _records(settings: Settings, options) -> None:
 
     data = st.session_state.get("demo_data")
     if data is None:
-        st.caption("Escolha os filtros acima e mostre os dados fictícios.")
+        st.caption("Escolha os filtros e clique em Mostrar dados de demonstração.")
         return
 
     with st.container(key="vrac-panel-records-results"):
@@ -594,9 +590,7 @@ def _records(settings: Settings, options) -> None:
                 ]
             )
         )
-        st.caption(
-            f"Dados fictícios · versão {data.version} · atualização institucional: não se aplica"
-        )
+        st.caption(f"Versão dos dados: {data.version}")
         if data.loaded_at is not None:
             st.caption(f"Consulta à base sintética: {data.loaded_at:%d/%m/%Y %H:%M:%S} UTC")
         if not data.faculty and not data.allocations:
@@ -607,21 +601,21 @@ def _records(settings: Settings, options) -> None:
 
         faculty_tab, allocation_tab = st.tabs(
             [
-                f"Registros docentes fictícios · {len(data.faculty)} linhas",
+                f"Registros docentes · {len(data.faculty)} linhas",
                 f"Alocações por turma · {len(data.allocations)} linhas",
             ]
         )
         with faculty_tab:
             faculty_columns = FACULTY_COLUMNS
             if data.source == "PostgreSQL sintético":
-                faculty_columns = FACULTY_COLUMNS | {"real_hours": "Horas Reais fictícias"}
+                faculty_columns = FACULTY_COLUMNS | {"real_hours": "Horas Reais"}
             _show_records([asdict(row) for row in data.faculty], faculty_columns)
         with allocation_tab:
             allocation_columns = ALLOCATION_COLUMNS
             if data.source == "PostgreSQL sintético":
                 allocation_columns = ALLOCATION_COLUMNS | {
-                    "allocated_hours": "Horas alocadas fictícias",
-                    "students": "Vagas preenchidas fictícias",
+                    "allocated_hours": "Horas alocadas",
+                    "students": "Vagas preenchidas",
                 }
             _show_records([asdict(row) for row in data.allocations], allocation_columns)
         st.caption(

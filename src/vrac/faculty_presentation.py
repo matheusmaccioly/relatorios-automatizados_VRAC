@@ -398,7 +398,7 @@ def render_workload_table(workload: ResultTable, allocations: ResultTable | None
     parent_head = headers(
         (
             workload.columns[0],
-            "Nome fictício",
+            workload.columns[1],
             "Categoria Funcional",
             "Indicador de CH",
             "Horas Reais",

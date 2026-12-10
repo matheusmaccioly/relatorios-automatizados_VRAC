@@ -50,7 +50,7 @@ def test_overview_all_departments_is_limited_to_center_in_screen_and_csv() -> No
     rows = list(csv.reader(io.StringIO(content), delimiter=";"))
     assert ["Identificação", "Departamento", overview.department] in rows
     detail_start = next(
-        i for i, row in enumerate(rows) if row[:2] == ["Departamento", "Matrícula fictícia"]
+        i for i, row in enumerate(rows) if row[:2] == ["Departamento", "Matrícula funcional"]
     )
     assert {row[0] for row in rows[detail_start + 1 :]} == {"SINT-A"}
     assert any("Centro sintético 1" in item.value for item in app.caption)

@@ -232,11 +232,11 @@ def test_every_table_keeps_a_csv_with_its_previous_key_and_shows_the_symbols() -
     assert all(indicator_label(indicator) in html for indicator in indicators)
     head = html.split("<thead>", 1)[1].split("</thead>", 1)[0]
     assert (
-        head.index("Matrícula fictícia")
-        < head.index("Nome fictício")
+        head.index("Matrícula funcional")
+        < head.index("Nome de exibição")
         < head.index("Indicador de CH")
     )
-    assert workload.columns[:2] == ("Matrícula fictícia", "Nome fictício")
+    assert workload.columns[:2] == ("Matrícula funcional", "Nome de exibição")
 
 
 def test_table_feeding_two_charts_gets_distinct_download_keys() -> None:

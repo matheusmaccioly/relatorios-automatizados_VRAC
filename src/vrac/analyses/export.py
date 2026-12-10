@@ -85,8 +85,8 @@ def summary_csv(
 
 DETAIL_COLUMNS = (
     ("department", "Departamento"),
-    ("registration", "Matrícula fictícia"),
-    ("name", "Nome fictício"),
+    ("registration", "Matrícula funcional"),
+    ("name", "Nome de exibição"),
     ("cadre", "Quadro de Professores"),
     ("category", "Categoria Funcional"),
     ("weekly_hours", "CH Contratada"),

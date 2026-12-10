@@ -159,7 +159,7 @@ FILTER_WIDGET_KEYS = (
 # Pilhas em que uma pessoa pode constar em mais de uma série (histórico por quadro).
 OVERLAPPING_STACKS = {"history", "monthly_history"}
 # Códigos e datas são inteiros na tabela, mas não são quantidades.
-NOT_QUANTITIES = {"Vínculo pseudonimizado", "Matrícula fictícia", "Ano", "Mês"}
+NOT_QUANTITIES = {"Vínculo pseudonimizado", "Matrícula funcional", "Ano", "Mês"}
 CHANGE_COLUMN = "Variação %"
 
 
@@ -982,7 +982,7 @@ def _analysis_title(code: str) -> str:
 EXPORT_NOTES = (
     "PDF: resultados, gráficos e textos em formato de apresentação, com o recorte e a "
     "origem dos dados na capa.",
-    "Carga horária inclui o anexo de disciplinas por professor, com nomes fictícios.",
+    "Carga horária inclui o anexo de disciplinas por professor.",
     "ZIP: todas as tabelas (CSV), gráficos (PNG) e conferências, para quem precisa "
     "refazer ou conferir os números.",
     "Relatório completo: calcula todas as análises do mesmo departamento com o "

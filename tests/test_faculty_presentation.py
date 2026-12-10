@@ -20,28 +20,28 @@ def test_faculty_lists_sort_names_without_losing_duplicate_rows_or_source_states
     assert len(general) == len(workload) == len(detail)
     assert list(general.columns) == [
         "Departamento",
-        "Matrícula fictícia",
-        "Nome fictício",
+        "Matrícula funcional",
+        "Nome de exibição",
         "Quadro de Professores",
         "Categoria Funcional",
     ]
-    assert general["Nome fictício"].tolist()[:2] == ["Ana fictícia", "Ana fictícia"]
-    assert general.iloc[-1]["Nome fictício"] == "Zélia fictícia"
+    assert general["Nome de exibição"].tolist()[:2] == ["Ana fictícia", "Ana fictícia"]
+    assert general.iloc[-1]["Nome de exibição"] == "Zélia fictícia"
     assert workload.iloc[0]["Horas Reais (Semestre Atual)"] == "0"
     assert workload.iloc[0]["CH Contratada"] == "20"
     assert workload.iloc[0]["Indicador de CH"] == "Sem alocação (CH = 0)"
     assert list(workload.columns)[:9] == [
         "Semestre",
         "Departamento",
-        "Matrícula fictícia",
-        "Nome fictício",
+        "Matrícula funcional",
+        "Nome de exibição",
         "Quadro de Professores",
         "Categoria Funcional",
         "Indicador de CH",
         "Horas Reais (Semestre Atual)",
         "CH Contratada",
     ]
-    states = workload.set_index("Matrícula fictícia")
+    states = workload.set_index("Matrícula funcional")
     assert states.loc["880000004", "Horas Reais (Semestre Atual)"] == "ausente"
     assert states.loc["880000004", "Estado das Horas Reais"] == "Nulo na fonte"
     assert "880000005" not in states.index  # quadro vazio: fora do filtro de página
@@ -51,5 +51,5 @@ def test_empty_faculty_lists_retain_the_column_contract() -> None:
     overview = compute_overview(load_fixture("SINT-VAZIO"), OverviewFilters())
     general, workload = _detail_frames(overview)
     assert general.empty and workload.empty
-    assert "Matrícula fictícia" in general
+    assert "Matrícula funcional" in general
     assert "Estado das Horas Reais" in workload

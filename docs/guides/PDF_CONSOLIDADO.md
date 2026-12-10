@@ -16,7 +16,7 @@ as colunas da view física para conferência.
 O **Baixar PDF** e o **Relatório completo** incluem o anexo sempre que a
 seleção contém Carga horária e há professores no recorte. O anexo agrupa os
 professores por quadro e repete o desenho da tabela da tela. O cabeçalho
-amarelo traz Nome fictício, Categoria Funcional, Indicador de CH, Horas Reais,
+amarelo traz Nome de exibição, Categoria Funcional, Indicador de CH, Horas Reais,
 CH Contratada e Cobertura. As disciplinas ficam recuadas sob o professor, com
 cabeçalho neutro. O Indicador de CH usa os mesmos fundos da tela. O cabeçalho
 e a linha do professor reaparecem quando as turmas continuam na página
@@ -61,7 +61,7 @@ O documento agora tem capa editorial, roteiro das análises escolhidas, cartões
 resultados e gráficos grandes. Cada resultado preserva valor, unidade e situação;
 ausente não vira zero. A R01 obtém seu total e narrativa do resumo CSV existente.
 R02–R06 usam métricas e narrativas do manifesto. Não há nova agregação nem IA.
-O anexo de Carga horária acrescenta as disciplinas por professor, com nomes fictícios.
+O anexo de Carga horária acrescenta as disciplinas por professor e usa o nome de exibição do cadastro.
 Todas as tabelas continuam disponíveis no ZIP e na tela, sem alteração dos cálculos.
 Filtros aplicáveis, fontes, versões, snapshots e avisos estão nas páginas finais.
 

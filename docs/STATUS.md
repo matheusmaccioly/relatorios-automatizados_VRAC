@@ -2446,3 +2446,24 @@ excluído; Ruff e formatação aprovados. A primeira execução foi interrompida
 permissões na pasta temporária padrão do Windows; a execução completa em pasta
 própria passou. Porta local 8530 reiniciada e conferida com seletor institucional
 e login. Testes de banco não foram repetidos nesta conciliação de front.
+
+## Apresentação dos dados institucionais — 10/12/2026
+
+O fluxo autenticado tem o título **VRAC | Análises acadêmicas**. A origem dos
+dados aparece no contexto dos resultados e arquivos, em vez de uma faixa de
+aviso geral. As tabelas e exportações usam **Nome de
+exibição** para o pseudônimo do professor e **Vínculo pseudonimizado** para o
+identificador na origem institucional. A prévia local e seus arquivos
+identificam os dados sintéticos.
+
+A mudança é de apresentação. A origem, as permissões, os cálculos e os avisos
+de cada análise seguem as regras existentes. Matheus e Talita conferem a
+apresentação e as exportações no ambiente hospedado. A validação das fontes e
+dos acessos institucionais segue a cargo de Matheus, DSI e DBA.
+
+Para conferir a prévia local, execute `.\scripts\run-demo.cmd --memory`.
+SQL Server, Supabase real e hospedagem ficaram fora da verificação nesta tarefa.
+Na suíte offline, 676 testes passaram na primeira execução e os três testes
+que falharam passaram na reexecução após ajustes nas verificações dos rótulos
+e na sequência de navegação. Um teste de integração ficou fora da seleção.
+Ruff, formatação e `git diff --check` passaram.

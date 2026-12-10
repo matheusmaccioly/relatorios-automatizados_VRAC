@@ -117,14 +117,14 @@ FINANCE = Area(
     "financeira",
     "Financeira (em breve)",
     "Financeira",
-    "Esta área ainda não faz parte da demonstração. Nenhum dado financeiro é consultado.",
+    "Esta área ainda não está disponível. Nenhum dado financeiro é consultado.",
     "neutro",
 )
 PROJECTS = Area(
     "projetos",
     "Projetos patrocinados (em breve)",
     "Projetos patrocinados",
-    "Esta área ainda não faz parte da demonstração. Nenhum dado de projetos é consultado.",
+    "Esta área ainda não está disponível. Nenhum dado de projetos é consultado.",
     "neutro",
 )
 AREAS = (FACULTY, STUDENTS, FINANCE, PROJECTS)
